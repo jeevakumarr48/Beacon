@@ -105,7 +105,9 @@ def test_02_emergency_scaling():
     assert ev["classification"] == "emergency_change"
     assert ev["decision"] == "emergency_change_allowed"
     assert ev["new_value"] == 12 and ev["old_value"] == 3
-    detail = api("GET", f"/api/v1/drift-events/{ev['event_id']}")
+    # The event is stored first; the PR is opened right after (a real GitHub round trip).
+    detail = wait_for(lambda: (d := api("GET", f"/api/v1/drift-events/{ev['event_id']}"))["remediation"]
+                      and d["remediation"].get("pr_url") and d, 30, 0.5, "remediation PR")
     assert detail["remediation"]["mode"] == "codify"
     assert "replicas: 12" in next(iter(detail["remediation"]["file_changes"].values()))
     if REAL_GITHUB:
