@@ -71,7 +71,8 @@ def test_02_emergency_scaling():
     elapsed = time.time() - t0
     print(f"detected in {elapsed:.2f}s")
     assert elapsed < 15
-    assert ev["source"] == "manual_kubectl", ev["actor"]
+    mf = kubectl("get", "deploy/payment-api", "--show-managed-fields", "-o", "jsonpath={.metadata.managedFields}")
+    assert ev["source"] == "manual_kubectl", (ev["actor"], mf)
     assert ev["classification"] == "emergency_change"
     assert ev["decision"] == "emergency_change_allowed"
     assert ev["new_value"] == 12 and ev["old_value"] == 3
