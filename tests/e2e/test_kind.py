@@ -18,6 +18,35 @@ pytestmark = pytest.mark.skipif(os.getenv("BEACON_E2E") != "1", reason="needs a 
 
 URL = os.getenv("BEACON_URL", "http://localhost:8080")
 NS = "payments"
+# With BEACON_E2E_GITHUB=1 Beacon opens real PRs on GITHUB_REPOSITORY (into a throwaway base
+# branch) and the test merges them through the GitHub API, like a reviewer would.
+REAL_GITHUB = os.getenv("BEACON_E2E_GITHUB") == "1"
+REPO = os.getenv("GITHUB_REPOSITORY", "")
+
+
+def gh_merge(pr_url: str) -> None:
+    number = pr_url.rstrip("/").rsplit("/", 1)[1]
+    r = httpx.put(f"https://api.github.com/repos/{REPO}/pulls/{number}/merge", timeout=30,
+                  headers={"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
+                           "Accept": "application/vnd.github+json"},
+                  json={"merge_method": "squash"})
+    assert r.status_code == 200, r.text
+
+
+def merge(event_id: str) -> None:
+    """Merge the event's remediation PR: really on GitHub, or by telling Beacon in outbox mode."""
+    if REAL_GITHUB:
+        pr = api("GET", f"/api/v1/drift-events/{event_id}")["remediation"]["pr_url"]
+        gh_merge(pr)  # Beacon notices through its PR poller
+    else:
+        api("POST", f"/api/v1/remediations/{event_id}/merged")
+
+
+def wait_verified(event_id: str, timeout: float = 180) -> dict:
+    final = wait_for(lambda: (e := api("GET", f"/api/v1/drift-events/{event_id}"))["status"] in
+                     ("verified", "verification_failed") and e, timeout, 2, "verification")
+    assert final["status"] == "verified", final["remediation"]
+    return final
 
 
 def api(method: str, path: str, **kw) -> Any:
@@ -79,6 +108,15 @@ def test_02_emergency_scaling():
     detail = api("GET", f"/api/v1/drift-events/{ev['event_id']}")
     assert detail["remediation"]["mode"] == "codify"
     assert "replicas: 12" in next(iter(detail["remediation"]["file_changes"].values()))
+    if REAL_GITHUB:
+        assert detail["remediation"]["pr_url"].startswith(f"https://github.com/{REPO}/pull/")
+        # Keep the emergency capacity: approve "codify" and merge. Git now says 12; Argo CD syncs; verified.
+        api("POST", f"/api/v1/approvals/{detail['approval']['approval_id']}/approve",
+            json={"approver": "sre-oncall", "role": "service-owner", "resolution": "codify"})
+        merge(ev["event_id"])
+        final = wait_verified(ev["event_id"])
+        assert final["remediation"]["verification"]["checks"]["argocd_synced"] is True
+        assert kubectl("get", "deploy/payment-api", "-o", "jsonpath={.spec.replicas}") == "12"
     api("POST", "/api/v1/webhooks/alertmanager", json={"alerts": [{
         "status": "resolved", "fingerprint": "e2e-latency",
         "labels": {"alertname": "PaymentApiLatencyHigh", "service": "payment-api", "namespace": NS}}]})
@@ -94,13 +132,12 @@ def test_03_networkpolicy_deletion_restored_through_argocd_and_verified():
     r = api("POST", f"/api/v1/approvals/{apr['approval_id']}/approve", json={"approver": "bob", "role": "security"})
     assert r["status"] == "approved"
 
-    # In CI the PR goes to a local outbox; tell Beacon it was merged so it triggers the Argo CD sync.
-    api("POST", f"/api/v1/remediations/{ev['event_id']}/merged")
-    wait_for(lambda: kubectl("get", "networkpolicy", "-o", "name").count("payments-default-deny"), 120, 2, "policy restored")
-    final = wait_for(lambda: (e := api("GET", f"/api/v1/drift-events/{ev['event_id']}"))["status"] in
-                     ("verified", "verification_failed") and e, 120, 2, "verification")
-    assert final["status"] == "verified", final["remediation"]["verification"]
+    merge(ev["event_id"])
+    wait_for(lambda: kubectl("get", "networkpolicy", "-o", "name").count("payments-default-deny"), 180, 2, "policy restored")
+    final = wait_verified(ev["event_id"])
     assert final["remediation"]["verification"]["checks"]["argocd_synced"] is True
+    if REAL_GITHUB:
+        assert final["remediation"]["pr_url"].startswith("https://github.com/")
 
 
 def test_04_audit_chain_is_intact():

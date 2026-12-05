@@ -34,6 +34,9 @@ class Settings:
     dry_run: bool = field(default_factory=lambda: _env_bool("BEACON_DRY_RUN", True))
     # Write remediation PRs to a local outbox even when not in dry-run (used by the kind e2e test).
     pr_outbox: bool = field(default_factory=lambda: _env_bool("BEACON_PR_OUTBOX", False))
+    # Fetch the GitOps base branch and check it out (detached) when desired state reloads.
+    git_sync: bool = field(default_factory=lambda: _env_bool("BEACON_GIT_SYNC", False))
+    pr_poll_seconds: int = field(default_factory=lambda: int(os.getenv("BEACON_PR_POLL_SECONDS", "15")))
     github_token: str | None = field(default_factory=lambda: os.getenv("BEACON_GITHUB_TOKEN"))
     github_repo: str | None = field(default_factory=lambda: os.getenv("BEACON_GITHUB_REPO"))  # owner/name
     github_base: str = field(default_factory=lambda: os.getenv("BEACON_GITHUB_BASE", "main"))

@@ -69,7 +69,16 @@ class Beacon:
     def reload_desired(self, pull: bool = False) -> DesiredSnapshot:
         root = Path(self.settings.git_repo_root)
         if pull and (root / ".git").exists():
-            subprocess.run(["git", "-C", str(root), "pull", "--ff-only", "-q"], capture_output=True, timeout=60)
+            if self.settings.git_sync:
+                base = self.settings.github_base
+                res = subprocess.run(["git", "-C", str(root), "fetch", "-q", "origin", base], capture_output=True, text=True, timeout=120)
+                if res.returncode == 0:
+                    subprocess.run(["git", "-C", str(root), "checkout", "-q", "--detach", "FETCH_HEAD"],
+                                   capture_output=True, timeout=60)
+                else:
+                    log.warning("git fetch %s failed: %s", base, res.stderr.strip())
+            else:
+                subprocess.run(["git", "-C", str(root), "pull", "--ff-only", "-q"], capture_output=True, timeout=60)
         default_ns = self.settings.namespaces[0] if self.settings.namespaces else "default"
         snap = load_snapshot(Path(self.settings.gitops_path), root, default_ns)
         snap.objects = {k: v for k, v in snap.objects.items() if k[0] in WATCHED_KINDS or k[0] == "HorizontalPodAutoscaler"}
@@ -192,7 +201,8 @@ class Beacon:
 
     def _close_cleared(self, ev: DriftEvent, obj: dict[str, Any] | None) -> None:
         rem = self.store.remediation_for(ev.event_id)
-        if rem and rem.mode == "revert" and ev.status in (DriftStatus.REMEDIATION_CREATED, DriftStatus.SYNCING, DriftStatus.APPROVED):
+        if rem and (ev.status == DriftStatus.SYNCING or (rem.mode == "revert" and ev.status in (
+                DriftStatus.REMEDIATION_CREATED, DriftStatus.APPROVED))):
             self.verify(ev.event_id)
             return
         ev.status = DriftStatus.RESOLVED
@@ -347,12 +357,42 @@ class Beacon:
                 rem.status = "merged"
                 self.store.save_remediation(rem)
             self.store.audit("github", "remediation.merged", event_id, {"sha": merge_sha, "pr": event.remediation_pr})
-            self.reload_desired(pull=True)
-            res = self.argocd.sync(self.settings.argocd_app, merge_sha)
             event.status, event.remediation_status = DriftStatus.SYNCING, "syncing"
             self.store.save_drift(event)
+            self.reload_desired(pull=True)
+            res = self.argocd.sync(self.settings.argocd_app, merge_sha)
             self.store.audit("beacon", "argocd.sync_triggered", event_id, {"app": self.settings.argocd_app, "result": res})
-            return event
+            # Git changed (e.g. a codify PR): re-evaluate what is already running against it.
+            self.recheck()
+            return self.store.get_drift(event_id)
+
+    def recheck(self) -> None:
+        """Re-run detection for every cached live object and every desired object, e.g. after Git changed."""
+        keys = set(self.live) | set(self.snapshot.objects)
+        for key in keys:
+            if key[0] == "HorizontalPodAutoscaler" or key[1] not in self.settings.namespaces:
+                continue
+            self.handle_live(key, self.live.get(key), "RECHECK")
+
+    def poll_prs(self) -> list[str]:
+        """Check open remediation PRs on GitHub; a merge triggers the Argo CD sync (no webhook needed)."""
+        merged = []
+        for rem in self.store.list_remediations():
+            if rem.status != "created" or rem.pr_number is None:
+                continue
+            try:
+                st = self.pr.pr_state(rem.pr_number)
+            except Exception as exc:  # GitHub hiccup: try again next round
+                log.warning("PR state check failed for #%s: %s", rem.pr_number, exc)
+                continue
+            if st.get("merged"):
+                self.on_pr_merged(rem.drift_event_id, st.get("merge_commit_sha"))
+                merged.append(rem.drift_event_id)
+            elif st.get("state") == "closed":
+                rem.status = "closed"
+                self.store.save_remediation(rem)
+                self.store.audit("github", "remediation.closed_unmerged", rem.drift_event_id, {"pr": rem.pr_url})
+        return merged
 
     # -- verification ----------------------------------------------------------------
     def verify(self, event_id: str, attempt: int = 0, max_attempts: int = 12, retry_seconds: float = 5.0) -> dict[str, Any]:
@@ -378,9 +418,10 @@ class Beacon:
             checks["argocd_synced"] = argo.get("sync") == "Synced"
         ok = all(checks.values())
         result = {"ok": ok, "checks": checks, "argocd": argo, "at": utcnow().isoformat(), "attempt": attempt}
-        still_syncing = not ok and attempt < max_attempts and all(v for k, v in checks.items() if k != "argocd_synced")
+        still_syncing = not ok and attempt < max_attempts
         if still_syncing:
-            # The resource is back but Argo CD has not finished its operation yet: check again shortly.
+            # Argo CD may still be running, or pods are still rolling out: check again shortly
+            # and only report a failure once the retry budget is spent.
             event.status, event.remediation_status = DriftStatus.SYNCING, "verifying"
             self.store.save_drift(event)
             t = threading.Timer(retry_seconds, self.verify, args=(event_id, attempt + 1, max_attempts, retry_seconds))

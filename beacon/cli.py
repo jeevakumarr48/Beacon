@@ -78,8 +78,12 @@ def serve(args: argparse.Namespace) -> None:
 
     def housekeeping() -> None:
         stop = threading.Event()
-        while not stop.wait(60):
-            beacon.expire_approvals()
+        while not stop.wait(settings.pr_poll_seconds):
+            try:
+                beacon.expire_approvals()
+                beacon.poll_prs()
+            except Exception:  # keep the loop alive
+                logging.getLogger("beacon").exception("housekeeping failed")
 
     threading.Thread(target=housekeeping, daemon=True).start()
     if args.demo:

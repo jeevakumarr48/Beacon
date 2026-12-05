@@ -2,38 +2,61 @@ name: e2e
 on:
   push: {branches: [main]}
   pull_request:
+  schedule:
+    - cron: "17 3 * * 1"   # weekly real-GitHub run
   workflow_dispatch:
+    inputs:
+      pr_mode:
+        description: "outbox (local PR files) or github (real PRs into a throwaway branch)"
+        default: github
+        type: choice
+        options: [github, outbox]
 permissions:
-  contents: read
+  contents: write        # throwaway base branch + PR branches (github mode)
+  pull-requests: write   # open and merge remediation PRs (github mode)
 jobs:
   kind-argocd:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      PR_MODE: ${{ github.event_name == 'schedule' && 'github' || inputs.pr_mode || 'outbox' }}
+      E2E_BASE: e2e/run-${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12", cache: pip}
+      - name: Create throwaway base branch for remediation PRs
+        if: env.PR_MODE == 'github'
+        run: git push origin "HEAD:refs/heads/${E2E_BASE}"
       - uses: helm/kind-action@v1
         with:
           cluster_name: beacon-prod-sim
           config: deploy/kind/prod-sim.yaml
-      - name: Install Argo CD and deploy payment-api from this commit
+      - name: Install Argo CD and deploy payment-api
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TARGET_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          TARGET_REVISION: ${{ env.PR_MODE == 'github' && env.E2E_BASE || github.event.pull_request.head.sha || github.sha }}
           REPO_URL: https://github.com/${{ github.repository }}
         run: ./scripts/up.sh
       - name: Start Beacon
         env:
           BEACON_DRY_RUN: "false"
-          BEACON_PR_OUTBOX: "true"
+          BEACON_PR_OUTBOX: ${{ env.PR_MODE == 'github' && 'false' || 'true' }}
+          BEACON_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEACON_GITHUB_REPO: ${{ github.repository }}
+          BEACON_GITHUB_BASE: ${{ env.E2E_BASE }}
+          BEACON_GIT_SYNC: ${{ env.PR_MODE == 'github' && 'true' || 'false' }}
+          BEACON_PR_POLL_SECONDS: "5"
           BEACON_DB: /tmp/beacon.db
         run: |
           python -m venv .venv && .venv/bin/pip install -q -e '.[dev]'
           nohup ./scripts/run-local.sh > /tmp/beacon.log 2>&1 &
           for i in $(seq 1 60); do curl -sf localhost:8080/readyz && break; sleep 2; done
       - name: Run end-to-end scenarios
-        env: {BEACON_E2E: "1"}
+        env:
+          BEACON_E2E: "1"
+          BEACON_E2E_GITHUB: ${{ env.PR_MODE == 'github' && '1' || '0' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: .venv/bin/pytest -v -s tests/e2e
       - name: Diagnostics
         if: always()
@@ -42,3 +65,14 @@ jobs:
           echo "::group::drift events"; curl -s localhost:8080/api/v1/drift-events | python3 -m json.tool | head -200 || true; echo "::endgroup::"
           kubectl -n argocd get applications -o wide || true
           kubectl -n payments get all,networkpolicy || true
+      - name: Clean up throwaway branches
+        if: always() && env.PR_MODE == 'github'
+        env: {GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+        run: |
+          for n in $(gh api "repos/${{ github.repository }}/pulls?state=open&base=${E2E_BASE}" --jq '.[].number'); do
+            gh api -X PATCH "repos/${{ github.repository }}/pulls/$n" -f state=closed >/dev/null || true
+          done
+          for b in $(gh api "repos/${{ github.repository }}/pulls?state=all&base=${E2E_BASE}&per_page=100" --jq '.[].head.ref'); do
+            gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/$b" >/dev/null 2>&1 || true
+          done
+          gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/${E2E_BASE}" >/dev/null 2>&1 || true
