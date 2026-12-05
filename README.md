@@ -38,7 +38,8 @@ kubectl scale / edit / delete
 | Simulation: assess a proposed manifest without touching the cluster | ✅ |
 | Web dashboard: overview, live drift feed, drift detail with approve/reject, incidents + timeline, approvals, remediations, simulation, audit log | ✅ |
 | Demo mode: `beacon serve --demo` replays the scenarios with no cluster | ✅ |
-| End-to-end test on a real kind cluster with Argo CD in CI | ✅ |
+| End-to-end test on a real kind cluster with Argo CD in CI, including real GitHub PRs opened, merged and verified (manual + weekly run) | ✅ |
+| PR merge detection by polling, so no inbound webhook is needed | ✅ |
 | Demo recording (`docs/demo.gif`) | ✅ |
 
 ## Try it in 30 seconds (no cluster)
@@ -77,6 +78,8 @@ instead of GitHub and never calls Argo CD. To go live set:
 | `BEACON_DRY_RUN=false` | enable GitHub and Argo CD calls |
 | `BEACON_GITHUB_TOKEN`, `BEACON_GITHUB_REPO` (`owner/name`) | open remediation PRs |
 | `BEACON_ARGOCD_URL`, `BEACON_ARGOCD_TOKEN`, `BEACON_ARGOCD_APP` | sync after merge |
+| `BEACON_GIT_SYNC=true` | fetch the base branch after a merge (when Beacon runs from a checkout) |
+| `BEACON_PR_POLL_SECONDS` | how often to check remediation PRs for merges (default 15) |
 | `BEACON_SLACK_WEBHOOK` | Slack notifications |
 | `BEACON_API_TOKEN` | bearer token for write endpoints, and GitHub webhook secret |
 | `BEACON_NAMESPACES`, `BEACON_CLUSTER`, `BEACON_GITOPS_PATH` | scope |
