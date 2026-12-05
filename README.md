@@ -38,7 +38,8 @@ kubectl scale / edit / delete
 | Simulation: assess a proposed manifest without touching the cluster | ✅ |
 | Web dashboard: overview, live drift feed, drift detail with approve/reject, incidents + timeline, approvals, remediations, simulation, audit log | ✅ |
 | Demo mode: `beacon serve --demo` replays the scenarios with no cluster | ✅ |
-| kind end-to-end test in CI, demo video | next |
+| End-to-end test on a real kind cluster with Argo CD in CI | ✅ |
+| Demo video | next |
 
 ## Try it in 30 seconds (no cluster)
 
@@ -54,7 +55,7 @@ pip install -e . && beacon serve --demo     # open http://localhost:8080
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev]'
-pytest -q                       # 31 tests: diff, scenarios, API, watcher, audit
+pytest -q                       # 31 unit tests; tests/e2e runs on a kind cluster in CI
 
 # Against a local cluster (needs docker, kind, kubectl)
 GITHUB_TOKEN=<read token for this repo> ./scripts/up.sh   # kind + Argo CD + payment-api
@@ -127,6 +128,12 @@ approved registries and RBAC limits in `config/policy.yaml`.
 `POST /api/v1/approvals/{id}/approve|reject · remediations · remediations/{event}/merged · drift-events/{id}/verify · simulate · desired-state/reload · webhooks/alertmanager · webhooks/github`
 
 OpenAPI docs at `/docs` when running.
+
+## Docs
+
+* [Architecture](docs/architecture.md)
+* [Demo script](docs/demo-script.md)
+* [Threat model](docs/threat-model.md)
 
 ## Layout
 

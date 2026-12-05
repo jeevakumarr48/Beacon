@@ -231,3 +231,16 @@ def test_pr_failure_is_recorded(beacon, key):
     assert ev.remediation_status == "pr_failed"
     assert "remediation.pr_failed" in [a.action for a in beacon.store.audit_events()]
     assert any("could not open" in m["text"] for m in beacon.notifier.sent)
+
+
+def test_source_ignores_controller_status_writes(beacon, key):
+    """Regression from the kind e2e run: the controller's status update has the same timestamp as kubectl scale."""
+    k = key("Deployment", "payment-api")
+    obj = touched(live_of(beacon, *k[::2]), "kubectl-scale")
+    t = obj["metadata"]["managedFields"][-1]["time"]
+    obj["metadata"]["managedFields"].append({"manager": "kube-controller-manager", "operation": "Update",
+                                             "subresource": "status", "time": t})
+    obj["metadata"]["managedFields"].append({"manager": "kube-controller-manager", "operation": "Update", "time": t})
+    obj["spec"]["replicas"] = 12
+    [ev] = beacon.handle_live(k, obj)
+    assert ev.source == "manual_kubectl" and ev.actor == "kubectl-scale"

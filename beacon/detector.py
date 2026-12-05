@@ -34,13 +34,18 @@ def detect_source(live: dict[str, Any] | None) -> tuple[str, str | None, datetim
     entries = live.get("metadata", {}).get("managedFields") or []
     latest, latest_t = None, None
     for e in entries:
+        # Status writes (the deployment controller updating availableReplicas) are not changes to desired state.
+        if e.get("subresource") == "status":
+            continue
         t = e.get("time")
         if isinstance(t, str):
             try:
                 t = datetime.fromisoformat(t.replace("Z", "+00:00"))
             except ValueError:
                 t = None
-        if t and (latest_t is None or t >= latest_t):
+        # Ties are common (one-second resolution): a person or CI beats a controller.
+        is_controller = any(c in (e.get("manager") or "").lower() for c in ("controller-manager", "autoscaler"))
+        if t and (latest_t is None or t > latest_t or (t == latest_t and not is_controller)):
             latest, latest_t = e, t
     if not latest:
         return "unknown", None, None
