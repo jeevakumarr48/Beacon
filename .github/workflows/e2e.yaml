@@ -76,3 +76,8 @@ jobs:
             gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/$b" >/dev/null 2>&1 || true
           done
           gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/${E2E_BASE}" >/dev/null 2>&1 || true
+          # Branches whose PR could not be opened (e.g. repo setting off) have no PR to find them by.
+          for b in $(gh api "repos/${{ github.repository }}/branches?per_page=100" --jq '.[].name | select(startswith("beacon/drv_"))'); do
+            open=$(gh api "repos/${{ github.repository }}/pulls?state=open&head=${{ github.repository_owner }}:$b" --jq 'length')
+            [ "$open" = "0" ] && gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/$b" >/dev/null 2>&1 || true
+          done
