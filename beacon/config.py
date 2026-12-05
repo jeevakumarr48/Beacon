@@ -32,6 +32,8 @@ class Settings:
     config_dir: Path = field(default_factory=lambda: Path(os.getenv("BEACON_CONFIG_DIR", ROOT / "config")))
     db_path: str = field(default_factory=lambda: os.getenv("BEACON_DB", str(ROOT / "beacon.db")))
     dry_run: bool = field(default_factory=lambda: _env_bool("BEACON_DRY_RUN", True))
+    # Write remediation PRs to a local outbox even when not in dry-run (used by the kind e2e test).
+    pr_outbox: bool = field(default_factory=lambda: _env_bool("BEACON_PR_OUTBOX", False))
     github_token: str | None = field(default_factory=lambda: os.getenv("BEACON_GITHUB_TOKEN"))
     github_repo: str | None = field(default_factory=lambda: os.getenv("BEACON_GITHUB_REPO"))  # owner/name
     github_base: str = field(default_factory=lambda: os.getenv("BEACON_GITHUB_BASE", "main"))

@@ -48,7 +48,7 @@ class Beacon:
         self.notifier = notifier or SlackNotifier(settings.slack_webhook, settings.dashboard_url)
         if pr_client is None:
             pr_client = (GitHubClient(settings.github_token, settings.github_repo, settings.github_base)
-                         if settings.github_token and settings.github_repo and not settings.dry_run
+                         if settings.github_token and settings.github_repo and not (settings.dry_run or settings.pr_outbox)
                          else OutboxPRClient(Path(settings.git_repo_root) / ".beacon-outbox"))
         self.pr = pr_client
         if argocd is None:
@@ -355,7 +355,7 @@ class Beacon:
             return event
 
     # -- verification ----------------------------------------------------------------
-    def verify(self, event_id: str) -> dict[str, Any]:
+    def verify(self, event_id: str, attempt: int = 0, max_attempts: int = 12, retry_seconds: float = 5.0) -> dict[str, Any]:
         event = self.store.get_drift(event_id)
         if event is None:
             raise KeyError(event_id)
@@ -377,7 +377,16 @@ class Beacon:
         if not argo.get("dry_run"):
             checks["argocd_synced"] = argo.get("sync") == "Synced"
         ok = all(checks.values())
-        result = {"ok": ok, "checks": checks, "argocd": argo, "at": utcnow().isoformat()}
+        result = {"ok": ok, "checks": checks, "argocd": argo, "at": utcnow().isoformat(), "attempt": attempt}
+        still_syncing = not ok and attempt < max_attempts and all(v for k, v in checks.items() if k != "argocd_synced")
+        if still_syncing:
+            # The resource is back but Argo CD has not finished its operation yet: check again shortly.
+            event.status, event.remediation_status = DriftStatus.SYNCING, "verifying"
+            self.store.save_drift(event)
+            t = threading.Timer(retry_seconds, self.verify, args=(event_id, attempt + 1, max_attempts, retry_seconds))
+            t.daemon = True
+            t.start()
+            return {**result, "pending": True}
         event.status = DriftStatus.VERIFIED if ok else DriftStatus.VERIFICATION_FAILED
         event.remediation_status = "verified" if ok else "verification_failed"
         self.store.save_drift(event)

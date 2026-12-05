@@ -1,0 +1,44 @@
+name: e2e
+on:
+  push: {branches: [main]}
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kind-argocd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: beacon-prod-sim
+          config: deploy/kind/prod-sim.yaml
+      - name: Install Argo CD and deploy payment-api from this commit
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          REPO_URL: https://github.com/${{ github.repository }}
+        run: ./scripts/up.sh
+      - name: Start Beacon
+        env:
+          BEACON_DRY_RUN: "false"
+          BEACON_PR_OUTBOX: "true"
+          BEACON_DB: /tmp/beacon.db
+        run: |
+          python -m venv .venv && .venv/bin/pip install -q -e '.[dev]'
+          nohup ./scripts/run-local.sh > /tmp/beacon.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf localhost:8080/readyz && break; sleep 2; done
+      - name: Run end-to-end scenarios
+        env: {BEACON_E2E: "1"}
+        run: .venv/bin/pytest -v -s tests/e2e
+      - name: Diagnostics
+        if: always()
+        run: |
+          echo "::group::beacon log"; tail -n 300 /tmp/beacon.log || true; echo "::endgroup::"
+          echo "::group::drift events"; curl -s localhost:8080/api/v1/drift-events | python3 -m json.tool | head -200 || true; echo "::endgroup::"
+          kubectl -n argocd get applications -o wide || true
+          kubectl -n payments get all,networkpolicy || true

@@ -11,7 +11,7 @@ REPO_URL=${REPO_URL%.git}
 
 for bin in kind kubectl docker; do command -v "$bin" >/dev/null || { echo "missing: $bin"; exit 1; }; done
 
-if ! kind get clusters | grep -qx "$CLUSTER"; then
+if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
   kind create cluster --config deploy/kind/prod-sim.yaml
 fi
 kubectl config use-context "kind-$CLUSTER"
@@ -40,10 +40,11 @@ YAML
 fi
 
 echo ">> creating the payment-api Application"
-sed "s#REPLACE_WITH_REPO_URL#${REPO_URL}#" deploy/argocd/payment-api.yaml | kubectl apply -f -
+sed -e "s#REPLACE_WITH_REPO_URL#${REPO_URL}#" -e "s#targetRevision: main#targetRevision: ${TARGET_REVISION:-main}#" \
+  deploy/argocd/payment-api.yaml | kubectl apply -f -
 sleep 5
 kubectl -n argocd patch application payment-api --type merge \
-  -p '{"operation":{"initiatedBy":{"username":"beacon-setup"},"sync":{"revision":"main"}}}'
+  -p "{\"operation\":{\"initiatedBy\":{\"username\":\"beacon-setup\"},\"sync\":{\"revision\":\"${TARGET_REVISION:-main}\"}}}"
 echo ">> waiting for payment-api"
 for _ in $(seq 1 60); do
   kubectl -n payments get deploy payment-api >/dev/null 2>&1 && break; sleep 5
