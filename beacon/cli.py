@@ -64,7 +64,14 @@ def serve(args: argparse.Namespace) -> None:
                               handler=lambda k, o, t: holder["b"].handle_live(k, o, t),
                               desired_keys=lambda kind, ns: holder["b"].desired_keys(kind, ns))
         live_reader = watcher.read
-    beacon = Beacon(settings, live_reader=live_reader)
+    demo_argo = None
+    if args.demo:
+        from .demo import DemoArgoCD
+
+        demo_argo = DemoArgoCD()
+    beacon = Beacon(settings, live_reader=live_reader, argocd=demo_argo)
+    if demo_argo:
+        demo_argo.beacon = beacon
     if watcher:
         holder["b"] = beacon
         watcher.start()

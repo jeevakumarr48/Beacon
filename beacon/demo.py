@@ -67,7 +67,10 @@ def sync_all(beacon) -> None:
         beacon.handle_live(key, as_live(obj), "SYNC")
 
 
-def run_scenarios(beacon, pause: float = 1.5) -> None:
+def run_scenarios(beacon, pause: float | None = None) -> None:
+    import os
+
+    pause = float(os.getenv("BEACON_DEMO_PAUSE", "1.5")) if pause is None else pause
     sync_all(beacon)
     dep = ("Deployment", "payments", "payment-api")
 
@@ -104,3 +107,24 @@ def run_scenarios(beacon, pause: float = 1.5) -> None:
     obj = touched(copy.deepcopy(beacon.live[cm]))
     obj["data"]["FRAUD_CHECK_ENABLED"] = "false"
     beacon.handle_live(cm, obj)
+
+
+class DemoArgoCD:
+    """Stands in for Argo CD in demo mode: a sync re-applies the Git state to the in-memory cluster."""
+
+    def __init__(self, delay: float = 1.5):
+        self.beacon = None
+        self.delay = delay
+
+    def sync(self, app: str, revision: str | None = None) -> dict[str, Any]:
+        import threading
+
+        def apply() -> None:
+            for key, obj in list(self.beacon.snapshot.objects.items()):
+                self.beacon.handle_live(key, as_live(obj, seconds_ago=0.2), "MODIFIED")
+
+        threading.Timer(self.delay, apply).start()
+        return {"demo": True, "app": app}
+
+    def status(self, app: str) -> dict[str, Any]:
+        return {"sync": "Synced", "health": "Healthy", "operation": "Succeeded"}

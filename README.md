@@ -39,13 +39,15 @@ kubectl scale / edit / delete
 | Web dashboard: overview, live drift feed, drift detail with approve/reject, incidents + timeline, approvals, remediations, simulation, audit log | ✅ |
 | Demo mode: `beacon serve --demo` replays the scenarios with no cluster | ✅ |
 | End-to-end test on a real kind cluster with Argo CD in CI | ✅ |
-| Demo video | next |
+| Demo recording (`docs/demo.gif`) | ✅ |
 
 ## Try it in 30 seconds (no cluster)
 
 ```bash
 pip install -e . && beacon serve --demo     # open http://localhost:8080
 ```
+
+![Demo](docs/demo.gif)
 
 ![Overview](docs/dashboard-overview.png)
 ![Drift detail](docs/dashboard-drift-detail.png)
