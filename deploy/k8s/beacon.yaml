@@ -1,0 +1,72 @@
+# Beacon in-cluster. Least privilege: read-only watch on the namespaces it guards.
+apiVersion: v1
+kind: Namespace
+metadata: {name: beacon}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: beacon, namespace: beacon}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: beacon-reader, namespace: payments}
+rules:
+  - apiGroups: ["", "apps", "networking.k8s.io", "rbac.authorization.k8s.io"]
+    resources: [deployments, services, configmaps, networkpolicies, ingresses, roles, rolebindings]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: beacon-reader, namespace: payments}
+subjects: [{kind: ServiceAccount, name: beacon, namespace: beacon}]
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: beacon-reader}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: beacon, namespace: beacon, labels: {app: beacon}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: beacon}}
+  template:
+    metadata: {labels: {app: beacon}}
+    spec:
+      serviceAccountName: beacon
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001}
+      containers:
+        - name: beacon
+          image: ghcr.io/jeevakumarr48/beacon:latest
+          envFrom: [{secretRef: {name: beacon-secrets, optional: true}}]
+          env:
+            - {name: BEACON_GIT_ROOT, value: /repo/beacon}
+            - {name: BEACON_GITOPS_PATH, value: /repo/beacon/gitops/apps/payment-api/overlays/prod-sim}
+            - {name: BEACON_NAMESPACES, value: payments}
+          ports: [{containerPort: 8080, name: http}]
+          readinessProbe: {httpGet: {path: /readyz, port: http}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: repo, mountPath: /repo}, {name: data, mountPath: /data}, {name: tmp, mountPath: /tmp}]
+        # Keeps a fresh copy of the GitOps repo for the desired-state engine.
+        - name: git-sync
+          image: registry.k8s.io/git-sync/git-sync:v4.4.0
+          args: ["--repo=$(REPO_URL)", "--ref=main", "--root=/repo", "--link=beacon", "--period=30s"]
+          env:
+            - {name: REPO_URL, valueFrom: {secretKeyRef: {name: beacon-secrets, key: REPO_URL}}}
+            - {name: GITSYNC_USERNAME, value: x-access-token}
+            - {name: GITSYNC_PASSWORD, valueFrom: {secretKeyRef: {name: beacon-secrets, key: BEACON_GITHUB_TOKEN}}}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 100m, memory: 64Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: repo, mountPath: /repo}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - {name: repo, emptyDir: {}}
+        - {name: data, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: beacon, namespace: beacon}
+spec:
+  selector: {app: beacon}
+  ports: [{port: 8080, targetPort: http, name: http}]

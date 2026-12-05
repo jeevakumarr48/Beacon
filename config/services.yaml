@@ -1,0 +1,27 @@
+# Service catalog: ownership, criticality and dependencies.
+clusters:
+  dev: {environment: dev, criticality: 0}
+  staging: {environment: staging, criticality: 10}
+  prod-sim: {environment: production, criticality: 20}
+
+services:
+  payment-api:
+    namespace: payments
+    owner: payments-team
+    oncall: sre-oncall
+    slack_channel: "#payments-alerts"
+    criticality: critical      # critical | high | medium | low
+    depends_on: [ledger-db, fraud-service]
+    match_labels: {app: payment-api}
+  checkout-web:
+    namespace: storefront
+    owner: storefront-team
+    oncall: sre-oncall
+    criticality: high
+    depends_on: [payment-api]
+    match_labels: {app: checkout-web}
+
+# Namespace-wide resources (NetworkPolicy, Role) map to the namespace's primary service.
+namespace_defaults:
+  payments: payment-api
+  storefront: checkout-web

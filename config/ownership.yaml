@@ -1,0 +1,71 @@
+# Field ownership rules. Beacon only reports drift on fields Git owns.
+# Paths use dots; list items keyed by name are written as containers[*].
+global_ignored:
+  - status
+  - metadata.resourceVersion
+  - metadata.managedFields
+  - metadata.uid
+  - metadata.generation
+  - metadata.creationTimestamp
+  - metadata.selfLink
+  - metadata.ownerReferences
+  - metadata.finalizers
+  - metadata.annotations.kubectl.kubernetes.io/last-applied-configuration
+  - metadata.annotations.deployment.kubernetes.io/revision
+  - metadata.annotations.kubectl.kubernetes.io/restartedAt
+  - metadata.annotations.argocd.argoproj.io/tracking-id
+  - metadata.labels.app.kubernetes.io/instance
+  - spec.template.metadata.annotations.kubectl.kubernetes.io/restartedAt
+
+kinds:
+  Deployment:
+    managed_by_git:
+      - spec.replicas
+      - spec.template.spec.containers[*].image
+      - spec.template.spec.containers[*].resources
+      - spec.template.spec.containers[*].securityContext
+      - spec.template.spec.containers[*].envFrom
+      - spec.template.spec.securityContext
+      - spec.template.spec.serviceAccountName
+      - metadata.labels
+    # When an HorizontalPodAutoscaler targets the Deployment, replicas belong to it.
+    managed_by_hpa:
+      - spec.replicas
+    # Fields that matter even if Git never set them (live-only additions).
+    sensitive_live_only:
+      - spec.template.spec.containers[*].securityContext.privileged
+      - spec.template.spec.containers[*].securityContext.allowPrivilegeEscalation
+      - spec.template.spec.hostNetwork
+      - spec.template.spec.hostPID
+      - spec.template.spec.volumes
+      - spec.template.spec.containers
+    ignored:
+      - spec.progressDeadlineSeconds
+      - spec.revisionHistoryLimit
+      - spec.strategy
+      - spec.template.spec.dnsPolicy
+      - spec.template.spec.restartPolicy
+      - spec.template.spec.schedulerName
+      - spec.template.spec.terminationGracePeriodSeconds
+      - spec.template.spec.containers[*].terminationMessagePath
+      - spec.template.spec.containers[*].terminationMessagePolicy
+      - spec.template.spec.containers[*].imagePullPolicy
+  Service:
+    managed_by_git: [spec.type, spec.ports, spec.selector, metadata.labels]
+    sensitive_live_only: [spec.externalIPs, spec.loadBalancerSourceRanges]
+    ignored: [spec.clusterIP, spec.clusterIPs, spec.ipFamilies, spec.ipFamilyPolicy, spec.internalTrafficPolicy, spec.sessionAffinity]
+  NetworkPolicy:
+    managed_by_git: [spec, metadata.labels]
+  Ingress:
+    managed_by_git: [spec, metadata.labels, metadata.annotations]
+  ConfigMap:
+    managed_by_git: [data, binaryData]
+  Role:
+    managed_by_git: [rules]
+  RoleBinding:
+    managed_by_git: [subjects, roleRef]
+
+# Resources Beacon never reports as "extra" even when Git does not declare them.
+extra_resource_ignore:
+  - {kind: ConfigMap, name: kube-root-ca.crt}
+  - {kind: ConfigMap, name: istio-ca-root-cert}

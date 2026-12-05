@@ -1,0 +1,10 @@
+# Baseline policy used by the risk engine and simulation.
+approved_registries:
+  - ghcr.io/nginxinc
+  - ghcr.io/beacon-demo
+  - registry.k8s.io
+require_labels: [owner]
+deny_mutable_tags: [latest]
+rbac_dangerous_verbs: ["*", escalate, bind, impersonate]
+rbac_dangerous_resources: ["*", secrets, clusterroles, clusterrolebindings, roles, rolebindings]
+change_freeze: []     # e.g. [{start: "2026-12-24T00:00:00Z", end: "2026-12-27T00:00:00Z"}]

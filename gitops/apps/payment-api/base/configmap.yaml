@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: payment-api-config
+  namespace: payments
+  labels:
+    owner: payments-team
+data:
+  PAYMENT_TIMEOUT_MS: "800"
+  FRAUD_CHECK_ENABLED: "true"
+  LOG_LEVEL: "info"

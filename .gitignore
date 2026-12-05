@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+*.db
+*.db-wal
+*.db-shm
+.beacon-outbox/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/

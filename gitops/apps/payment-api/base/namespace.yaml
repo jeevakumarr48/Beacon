@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: payments
+  labels:
+    owner: payments-team
+    environment: prod-sim
+    cost-center: cc-1042

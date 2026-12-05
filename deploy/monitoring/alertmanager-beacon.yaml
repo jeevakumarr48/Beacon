@@ -1,0 +1,10 @@
+# Route alerts to Beacon (kube-prometheus-stack: alertmanager.config).
+receivers:
+  - name: beacon
+    webhook_configs:
+      - url: http://beacon.beacon.svc:8080/api/v1/webhooks/alertmanager
+        send_resolved: true
+route:
+  receiver: beacon
+  group_by: [alertname, service, namespace]
+  group_wait: 10s

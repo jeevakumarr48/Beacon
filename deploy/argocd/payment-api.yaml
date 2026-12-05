@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: payment-api
+  namespace: argocd
+  labels:
+    beacon.io/managed: "true"
+spec:
+  project: default
+  source:
+    repoURL: REPLACE_WITH_REPO_URL
+    targetRevision: main
+    path: gitops/apps/payment-api/overlays/prod-sim
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: payments
+  # Manual sync on purpose: Beacon decides whether drift is reverted,
+  # codified, or escalated. Argo CD only applies what Git approves.
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
