@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import datetime
 from typing import Any
 
@@ -27,11 +28,68 @@ _MANAGER_SOURCES = [
 ]
 
 
-def detect_source(live: dict[str, Any] | None) -> tuple[str, str | None, datetime | None]:
-    """Guess who made the latest change from managedFields: (source, manager, time)."""
+_SEG = re.compile(r"([^.\[\]]+)(?:\[([^\]]+)\])?")
+
+
+def _fields_path(path: str) -> list[str]:
+    """``spec.template.spec.containers[api].image`` -> fieldsV1 keys ``f:spec ... k:{"name":"api"} f:image``."""
+    out: list[str] = []
+    for m in _SEG.finditer(path):
+        out.append(f"f:{m.group(1)}")
+        if m.group(2) is not None:
+            out.append("k:" + json.dumps({"name": m.group(2)}, separators=(",", ":")))
+    return out
+
+
+def _owned_depth(fields: dict[str, Any], keys: list[str]) -> int:
+    depth, cur = 0, fields
+    for k in keys:
+        if not isinstance(cur, dict) or k not in cur:
+            break
+        cur, depth = cur[k], depth + 1
+    return depth
+
+
+def _manager_source(manager: str) -> str:
+    low = manager.lower()
+    for needle, source in _MANAGER_SOURCES:
+        if needle in low:
+            return source
+    return "out_of_band"
+
+
+def _parse_t(t: Any) -> datetime | None:
+    if isinstance(t, str):
+        try:
+            return datetime.fromisoformat(t.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    return t if isinstance(t, datetime) else None
+
+
+def detect_source(live: dict[str, Any] | None, changes: list[FieldChange] | None = None
+                  ) -> tuple[str, str | None, datetime | None]:
+    """Who made the change: (source, manager, time).
+
+    First choice: the managedFields entry that owns the changed field. With Update
+    operations the API server moves field ownership to the last writer, so this is
+    exact, and it works for subresource writes such as ``kubectl scale`` whose
+    entries carry no timestamp. Fallback: the most recent non-status entry.
+    """
     if not live:
         return "unknown", None, None
-    entries = live.get("metadata", {}).get("managedFields") or []
+    entries = [e for e in live.get("metadata", {}).get("managedFields") or [] if e.get("subresource") != "status"]
+    for c in changes or []:
+        if c.path.startswith("("):
+            continue
+        keys = _fields_path(c.path)
+        best, best_depth = None, 0
+        for e in entries:
+            d = _owned_depth(e.get("fieldsV1") or {}, keys)
+            if d > best_depth:
+                best, best_depth = e, d
+        if best is not None and best_depth == len(keys):
+            return _manager_source(best.get("manager") or ""), best.get("manager"), _parse_t(best.get("time"))
     latest, latest_t = None, None
     for e in entries:
         # Status writes (the deployment controller updating availableReplicas) are not changes to desired state.
@@ -173,9 +231,9 @@ class DriftDetector:
                 return []
             change_type = ChangeType.MODIFIED
 
-        source, manager, changed_at = detect_source(live)
         events = []
         for drift_type, group in classify(kind, change_type, changes, desired, live, self.policy).items():
+            source, manager, changed_at = detect_source(live, group)
             first = group[0] if group else None
             events.append(DriftEvent(
                 cluster=self.cluster, namespace=ns, resource_type=kind, resource_name=name,

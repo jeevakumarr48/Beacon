@@ -244,3 +244,20 @@ def test_source_ignores_controller_status_writes(beacon, key):
     obj["spec"]["replicas"] = 12
     [ev] = beacon.handle_live(k, obj)
     assert ev.source == "manual_kubectl" and ev.actor == "kubectl-scale"
+
+
+def test_source_from_field_ownership_for_scale_subresource(beacon, key):
+    """Exact shape seen on a real cluster: kubectl scale writes via /scale with no timestamp."""
+    k = key("Deployment", "payment-api")
+    obj = live_of(beacon, *k[::2])
+    obj["metadata"]["managedFields"] = [
+        {"manager": "kubectl", "operation": "Update", "subresource": "scale",
+         "fieldsV1": {"f:spec": {"f:replicas": {}}}},
+        {"manager": "argocd-controller", "operation": "Update", "time": "2026-12-05T16:58:48Z",
+         "fieldsV1": {"f:spec": {"f:template": {"f:spec": {"f:containers": {'k:{"name":"api"}': {"f:image": {}}}}}}}},
+        {"manager": "kube-controller-manager", "operation": "Update", "subresource": "status",
+         "time": "2026-12-05T16:59:26Z", "fieldsV1": {"f:status": {"f:replicas": {}}}},
+    ]
+    obj["spec"]["replicas"] = 12
+    [ev] = beacon.handle_live(k, obj)
+    assert ev.source == "manual_kubectl" and ev.actor == "kubectl"
