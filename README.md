@@ -36,8 +36,18 @@ kubectl scale / edit / delete
 | Audit trail: append-only SQLite (triggers block UPDATE/DELETE), SHA-256 hash chain, secret redaction | ✅ |
 | REST API, CLI, Prometheus metrics, Slack notifications | ✅ |
 | Simulation: assess a proposed manifest without touching the cluster | ✅ |
-| Web dashboard | next |
+| Web dashboard: overview, live drift feed, drift detail with approve/reject, incidents + timeline, approvals, remediations, simulation, audit log | ✅ |
+| Demo mode: `beacon serve --demo` replays the scenarios with no cluster | ✅ |
 | kind end-to-end test in CI, demo video | next |
+
+## Try it in 30 seconds (no cluster)
+
+```bash
+pip install -e . && beacon serve --demo     # open http://localhost:8080
+```
+
+![Overview](docs/dashboard-overview.png)
+![Drift detail](docs/dashboard-drift-detail.png)
 
 ## Quick start
 

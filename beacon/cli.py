@@ -51,6 +51,10 @@ def serve(args: argparse.Namespace) -> None:
     settings = Settings()
     watcher = None
     live_reader = None
+    if args.demo:
+        args.no_watch = True
+        os.environ.setdefault("BEACON_DB", ":memory:")
+        settings = Settings()
     if not args.no_watch:
         from .watcher import KubeWatcher, load_kube_config
 
@@ -71,6 +75,10 @@ def serve(args: argparse.Namespace) -> None:
             beacon.expire_approvals()
 
     threading.Thread(target=housekeeping, daemon=True).start()
+    if args.demo:
+        from .demo import run_scenarios
+
+        threading.Thread(target=run_scenarios, args=(beacon,), daemon=True).start()
     uvicorn.run(create_app(beacon, watcher), host=args.host, port=args.port, log_level="warning")
 
 
@@ -83,6 +91,7 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--port", type=int, default=8080)
     s.add_argument("--context", default=os.getenv("BEACON_KUBE_CONTEXT"))
     s.add_argument("--no-watch", action="store_true", help="API only, no cluster connection")
+    s.add_argument("--demo", action="store_true", help="no cluster: replay the demo scenarios in memory")
 
     sub.add_parser("clusters", help="list clusters")
     d = sub.add_parser("drift", help="drift events")

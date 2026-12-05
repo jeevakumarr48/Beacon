@@ -32,9 +32,9 @@ class RiskRule:
 S, R, C, P, L = RiskType.SECURITY, RiskType.RELIABILITY, RiskType.COST, RiskType.COMPLIANCE, RiskType.LOW_IMPACT
 
 RULES: dict[str, RiskRule] = {
-    "networkpolicy_deleted": RiskRule((S,), Severity.CRITICAL, 10, 40, 0, 0, 5, 10, True, "NetworkPolicy deleted"),
+    "networkpolicy_deleted": RiskRule((S,), Severity.CRITICAL, 0, 40, 0, 0, 0, 10, True, "NetworkPolicy deleted"),
     "networkpolicy_modified": RiskRule((S,), Severity.HIGH, 10, 30, 0, 0, 5, 10, False, "NetworkPolicy modified"),
-    "public_ingress_created": RiskRule((S,), Severity.CRITICAL, 10, 40, 0, 0, 5, 10, True, "Public ingress created"),
+    "public_ingress_created": RiskRule((S,), Severity.CRITICAL, 0, 40, 0, 0, 0, 10, True, "Public ingress created"),
     "public_exposure": RiskRule((S,), Severity.CRITICAL, 10, 40, 0, 5, 5, 10, True, "Service exposed outside the cluster"),
     "ingress_modified": RiskRule((S, R), Severity.HIGH, 10, 25, 10, 0, 0, 10, True, "Ingress modified"),
     "privileged_container": RiskRule((S,), Severity.CRITICAL, 10, 40, 0, 0, 10, 10, False, "Privileged container settings"),
