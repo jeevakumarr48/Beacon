@@ -83,6 +83,7 @@ def main() -> None:
             shot(step.lower().replace(" ", "-").replace("·", "") or "card", seconds)
 
         def dash(route: str, wait_s: float = 1.5) -> None:
+            page.goto("about:blank")  # set_content keeps the old URL; force a real load of the dashboard
             page.goto(f"{URL}/#/{route}")
             time.sleep(wait_s)
             page.evaluate("window.scrollTo(0,0)")

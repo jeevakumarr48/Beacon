@@ -278,3 +278,13 @@ def test_read_only_role_is_not_escalation(beacon, key):
              "roleRef": {"kind": "ClusterRole", "name": "cluster-admin"}, "subjects": [{"kind": "User", "name": "bob"}]}
     [ev] = beacon.handle_live(key("RoleBinding", "oops"), admin, "ADDED")
     assert ev.drift_type == "rbac_escalation" and ev.decision.value == "block_and_pr"
+
+
+def test_codify_pr_rollback_plan_points_back_to_git_value(beacon, key):
+    k = key("Deployment", "payment-api")
+    obj = touched(live_of(beacon, *k[::2]), "kubectl-scale")
+    obj["spec"]["replicas"] = 12
+    beacon.ingest_alerts(parse_alertmanager(FIRING))
+    [ev] = beacon.handle_live(k, obj)
+    body = beacon.store.remediation_for(ev.event_id).pr_body
+    assert "restores `spec.replicas` to `3`" in body

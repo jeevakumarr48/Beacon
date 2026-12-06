@@ -129,7 +129,7 @@ def render_pr_body(event: DriftEvent, mode: str, incident_ref: str | None, dashb
               if mode == "codify" else
               "- [ ] Retain the live change and codify it in Git\n- [x] Revert to the Git state")
     violations = "\n".join(f"- {v}" for v in event.policy_violations) or "- none"
-    revert_plan = (f"Revert this PR; Argo CD then restores `{event.field}` to `{event.new_value}`."
+    revert_plan = (f"Revert this PR; Argo CD then restores `{event.field}` to `{event.old_value}`."
                    if mode == "codify" else
                    "Merging re-applies the Git version through Argo CD. Revert this PR to stop the sync.")
     return f"""## Beacon remediation
