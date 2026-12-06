@@ -261,3 +261,20 @@ def test_source_from_field_ownership_for_scale_subresource(beacon, key):
     obj["spec"]["replicas"] = 12
     [ev] = beacon.handle_live(k, obj)
     assert ev.source == "manual_kubectl" and ev.actor == "kubectl"
+
+
+def test_read_only_role_is_not_escalation(beacon, key):
+    role = {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "Role",
+            "metadata": {"name": "auditor", "namespace": "payments"},
+            "rules": [{"apiGroups": ["rbac.authorization.k8s.io"], "resources": ["roles"], "verbs": ["get", "list"]}]}
+    [ev] = beacon.handle_live(key("Role", "auditor"), role, "ADDED")
+    assert ev.drift_type == "unmanaged_resource"
+    secrets = {**role, "metadata": {"name": "peek", "namespace": "payments"},
+               "rules": [{"apiGroups": [""], "resources": ["secrets"], "verbs": ["get"]}]}
+    [ev] = beacon.handle_live(key("Role", "peek"), secrets, "ADDED")
+    assert ev.drift_type == "rbac_escalation"
+    admin = {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding",
+             "metadata": {"name": "oops", "namespace": "payments"},
+             "roleRef": {"kind": "ClusterRole", "name": "cluster-admin"}, "subjects": [{"kind": "User", "name": "bob"}]}
+    [ev] = beacon.handle_live(key("RoleBinding", "oops"), admin, "ADDED")
+    assert ev.drift_type == "rbac_escalation" and ev.decision.value == "block_and_pr"

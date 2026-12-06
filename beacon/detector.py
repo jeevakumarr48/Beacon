@@ -116,11 +116,20 @@ def detect_source(live: dict[str, Any] | None, changes: list[FieldChange] | None
 
 # -- classification ----------------------------------------------------------------------
 
+_READ = {"get", "list", "watch"}
+_RBAC_RESOURCES = {"roles", "rolebindings", "clusterroles", "clusterrolebindings"}
+_POWERFUL_ROLES = {"cluster-admin", "admin", "edit"}
+
+
 def _rbac_rules_dangerous(rules: list[dict[str, Any]] | None, policy: dict[str, Any]) -> bool:
-    verbs = set(policy.get("rbac_dangerous_verbs", ["*"]))
-    resources = set(policy.get("rbac_dangerous_resources", ["*", "secrets"]))
+    """Escalation = wildcard or escalate/bind/impersonate verbs, any access to secrets,
+    or write access to RBAC objects. Read-only access to RBAC objects is not escalation."""
+    verbs_bad = set(policy.get("rbac_dangerous_verbs", ["*", "escalate", "bind", "impersonate"]))
     for r in rules or []:
-        if verbs & set(r.get("verbs", [])) or resources & set(r.get("resources", [])):
+        verbs, resources = set(r.get("verbs", [])), set(r.get("resources", []))
+        if verbs & verbs_bad or "*" in resources or "secrets" in resources:
+            return True
+        if resources & _RBAC_RESOURCES and not verbs <= _READ:
             return True
     return False
 
@@ -170,7 +179,8 @@ def classify(kind: str, change_type: ChangeType, changes: list[FieldChange],
             add("public_ingress_created", marker)
         elif kind == "Service" and spec.get("type") in ("LoadBalancer", "NodePort"):
             add("public_exposure", marker)
-        elif kind == "Role" and _rbac_rules_dangerous((live or {}).get("rules"), policy) or kind == "RoleBinding":
+        elif (kind == "Role" and _rbac_rules_dangerous((live or {}).get("rules"), policy)) or (
+                kind == "RoleBinding" and (live or {}).get("roleRef", {}).get("name") in _POWERFUL_ROLES):
             add("rbac_escalation", marker)
         else:
             add("unmanaged_resource", marker)

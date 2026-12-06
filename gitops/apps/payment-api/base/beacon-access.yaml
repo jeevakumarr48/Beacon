@@ -1,0 +1,28 @@
+# Lets Beacon (namespace beacon) watch this namespace. Read-only: no write verbs, no secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: beacon-reader
+  namespace: payments
+  labels:
+    owner: payments-team
+rules:
+  - apiGroups: ["", "apps", "networking.k8s.io", "rbac.authorization.k8s.io"]
+    resources: [deployments, services, configmaps, networkpolicies, ingresses, roles, rolebindings]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: beacon-reader
+  namespace: payments
+  labels:
+    owner: payments-team
+subjects:
+  - kind: ServiceAccount
+    name: beacon
+    namespace: beacon
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: beacon-reader

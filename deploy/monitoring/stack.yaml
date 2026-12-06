@@ -24,7 +24,9 @@ data:
                         f'payment_api_request_latency_p95_seconds{{service="payment-api",namespace="payments"}} {state["p95"]}\n').encode()
             else:
                 self.send_response(404); self.end_headers(); return
-            self.send_response(200); self.end_headers(); self.wfile.write(body)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+            self.end_headers(); self.wfile.write(body)
         def log_message(self, *a): pass
     http.server.ThreadingHTTPServer(("", 8000), H).serve_forever()
 ---
@@ -55,7 +57,7 @@ kind: ConfigMap
 metadata: {name: prometheus, namespace: monitoring}
 data:
   prometheus.yml: |
-    global: {scrape_interval: 5s, evaluation_interval: 5s}
+    global: {scrape_interval: 5s, evaluation_interval: 5s, fallback_scrape_protocol: PrometheusText0.0.4}
     alerting:
       alertmanagers: [{static_configs: [{targets: ["alertmanager:9093"]}]}]
     rule_files: [/etc/prometheus/rules.yml]
