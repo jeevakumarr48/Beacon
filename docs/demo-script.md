@@ -84,3 +84,4 @@ kubectl -n payments delete networkpolicy payments-default-deny
 ## Close
 
 > "Beacon doesn't just detect drift. It decides what's safe, fixes it through Git, and proves it worked."
+
