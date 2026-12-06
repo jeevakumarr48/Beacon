@@ -40,6 +40,8 @@ kubectl scale / edit / delete
 | Demo mode: `beacon serve --demo` replays the scenarios with no cluster | ✅ |
 | End-to-end test on a real kind cluster with Argo CD in CI, including real GitHub PRs opened, merged and verified (manual + weekly run) | ✅ |
 | PR merge detection by polling, so no inbound webhook is needed | ✅ |
+| Runs in-cluster (git-sync sidecar, read-only RBAC owned in Git, hardened pod) and is tested that way in CI | ✅ |
+| Real Prometheus + Alertmanager in the test cluster: a latency SLO alert fires, Beacon correlates the change, the alert resolves | ✅ |
 | Demo recording (`docs/demo.gif`) | ✅ |
 
 ## Try it in 30 seconds (no cluster)
@@ -62,7 +64,10 @@ pytest -q                       # 31 unit tests; tests/e2e runs on a kind cluste
 
 # Against a local cluster (needs docker, kind, kubectl)
 GITHUB_TOKEN=<read token for this repo> ./scripts/up.sh   # kind + Argo CD + payment-api
-./scripts/run-local.sh                                     # Beacon on :8080, dry-run by default
+./scripts/monitoring-up.sh                                 # Prometheus + Alertmanager + latency simulator
+GITHUB_TOKEN=<token> ./scripts/deploy-beacon.sh            # Beacon in-cluster (or ./scripts/run-local.sh)
+kubectl -n beacon port-forward svc/beacon 8080:8080
+./scripts/latency.sh 1.2                                   # make the real latency alert fire
 
 ./scripts/demo-emergency-scaling.sh       # scenario 1
 ./scripts/demo-networkpolicy-deletion.sh  # scenario 2
