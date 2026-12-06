@@ -60,7 +60,9 @@ class Beacon:
         self.live: dict[ResourceKey, dict[str, Any]] = {}
         self._lock = threading.RLock()
         self.snapshot: DesiredSnapshot = DesiredSnapshot(source_path="")
+        self._seen_head: str | None = None
         self.reload_desired(pull=False)
+        self._seen_head = self.git_head()
 
     # -- desired state ---------------------------------------------------------------
     @property
@@ -88,6 +90,22 @@ class Beacon:
         self.store.audit("beacon", "desired_state.loaded", snap.source_path,
                          {"objects": len(snap.objects), "commit": snap.git.commit})
         return snap
+
+    def git_head(self) -> str | None:
+        res = subprocess.run(["git", "-C", str(self.settings.git_repo_root), "rev-parse", "HEAD"],
+                             capture_output=True, text=True, timeout=30)
+        return res.stdout.strip() if res.returncode == 0 else None
+
+    def refresh_if_git_changed(self) -> bool:
+        """Re-read Git when the checkout moved (git-sync pulled a new commit) and re-check live state."""
+        head = self.git_head()
+        if head is None or head == self._seen_head:
+            return False
+        self._seen_head = head
+        self.reload_desired(pull=False)
+        with self._lock:
+            self.recheck()
+        return True
 
     def desired_keys(self, kind: str, namespace: str) -> list[ResourceKey]:
         return [k for k in self.snapshot.objects if k[0] == kind and k[1] == namespace]

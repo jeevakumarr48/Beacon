@@ -49,6 +49,14 @@ def serve(args: argparse.Namespace) -> None:
     logging.basicConfig(level=os.getenv("BEACON_LOG_LEVEL", "INFO"),
                         format='{"t":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","msg":"%(message)s"}')
     settings = Settings()
+    # In-cluster the GitOps checkout comes from a git-sync sidecar: wait for the first clone.
+    import time
+    for _ in range(int(os.getenv("BEACON_GIT_WAIT_SECONDS", "180"))):
+        if settings.gitops_path.exists():
+            break
+        if _ == 0:
+            logging.info("waiting for GitOps checkout at %s", settings.gitops_path)
+        time.sleep(1)
     watcher = None
     live_reader = None
     if args.demo:
@@ -81,6 +89,7 @@ def serve(args: argparse.Namespace) -> None:
         while not stop.wait(settings.pr_poll_seconds):
             try:
                 beacon.expire_approvals()
+                beacon.refresh_if_git_changed()
                 beacon.poll_prs()
             except Exception:  # keep the loop alive
                 logging.getLogger("beacon").exception("housekeeping failed")

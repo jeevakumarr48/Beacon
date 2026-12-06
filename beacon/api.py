@@ -76,6 +76,8 @@ def create_app(beacon: Beacon, watcher: Any = None) -> FastAPI:
     def readiness() -> dict[str, str]:
         if watcher and not watcher.ready.is_set():
             raise HTTPException(503, "watcher not synced")
+        if not beacon.snapshot.objects:
+            raise HTTPException(503, "no desired state loaded from Git")
         return {"status": "ready"}
 
     @app.get("/api/v1/clusters")

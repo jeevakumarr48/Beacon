@@ -105,3 +105,17 @@ def test_verification_fails_only_after_retries(beacon, key):
     final = beacon.verify(ev.event_id, attempt=3, max_attempts=3)
     assert final["ok"] is False and final["checks"]["resource_exists"] is False
     assert beacon.store.get_drift(ev.event_id).status == DriftStatus.VERIFICATION_FAILED
+
+
+def test_new_git_commit_is_picked_up_and_rechecked(beacon, key, monkeypatch):
+    """git-sync moved the checkout: Beacon re-reads Git and re-evaluates live objects."""
+    k = key("Deployment", "payment-api")
+    obj = touched(copy.deepcopy(beacon.live[k]))
+    obj["spec"]["replicas"] = 5
+    [ev] = beacon.handle_live(k, obj)
+    beacon.snapshot.objects[k]["spec"]["replicas"] = 5          # what the new commit says
+    monkeypatch.setattr(beacon, "reload_desired", lambda pull=False: beacon.snapshot)
+    monkeypatch.setattr(beacon, "git_head", lambda: "newcommit")
+    assert beacon.refresh_if_git_changed() is True
+    assert beacon.store.get_drift(ev.event_id).status == DriftStatus.RESOLVED
+    assert beacon.refresh_if_git_changed() is False             # same commit: nothing to do
