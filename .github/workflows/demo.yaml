@@ -1,0 +1,63 @@
+name: demo-recording
+on: {workflow_dispatch: {}}
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      E2E_BASE: demo/run-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: git push origin "HEAD:refs/heads/${E2E_BASE}"
+      - uses: helm/kind-action@v1
+        with: {cluster_name: beacon-prod-sim, config: deploy/kind/prod-sim.yaml}
+      - name: Argo CD + payment-api
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_REVISION: ${{ env.E2E_BASE }}
+          REPO_URL: https://github.com/${{ github.repository }}
+        run: ./scripts/up.sh
+      - run: ./scripts/monitoring-up.sh
+      - name: Beacon in-cluster
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_URL: https://github.com/${{ github.repository }}
+          BEACON_GITHUB_BASE: ${{ env.E2E_BASE }}
+          BEACON_PR_POLL_SECONDS: "5"
+        run: |
+          ./scripts/deploy-beacon.sh
+          nohup kubectl -n beacon port-forward svc/beacon 8080:8080 > /tmp/pf.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:8080/readyz && break; sleep 2; done
+      - name: Record the story
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pip install -q httpx playwright && python -m playwright install --with-deps chromium >/dev/null
+          python scripts/demo_story.py demo-out
+          cd demo-out
+          ffmpeg -loglevel error -y -f concat -i frames.txt -vf "fps=10,scale=1280:-2" -pix_fmt yuv420p -c:v libx264 beacon-demo.mp4
+          ffmpeg -loglevel error -y -f concat -i frames.txt -vf "fps=5,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" beacon-demo.gif
+          ls -la
+      - name: Publish to the demo-assets branch
+        run: |
+          mkdir /tmp/assets && cp demo-out/beacon-demo.gif demo-out/beacon-demo.mp4 demo-out/*.png /tmp/assets/
+          git config user.name "beacon-demo-bot"; git config user.email "beacon-demo-bot@users.noreply.github.com"
+          git switch --orphan demo-assets && git rm -rq --cached . && git clean -fdxq -e .venv
+          cp /tmp/assets/* . && git add -A && git commit -qm "Demo recording from run ${{ github.run_id }}"
+          git push -f origin demo-assets
+      - name: Diagnostics
+        if: failure()
+        run: kubectl -n beacon logs deploy/beacon -c beacon --tail=200 || true
+      - name: Clean up branches
+        if: always()
+        env: {GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+        run: |
+          for b in $(gh api "repos/${{ github.repository }}/pulls?state=all&base=${E2E_BASE}&per_page=100" --jq '.[].head.ref'); do
+            gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/$b" >/dev/null 2>&1 || true
+          done
+          gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/${E2E_BASE}" >/dev/null 2>&1 || true
