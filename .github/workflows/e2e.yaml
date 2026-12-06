@@ -66,6 +66,7 @@ jobs:
           echo "::group::beacon log"; kubectl -n beacon logs deploy/beacon -c beacon --tail=300 || true; echo "::endgroup::"
           echo "::group::git-sync log"; kubectl -n beacon logs deploy/beacon -c git-sync --tail=50 || true; echo "::endgroup::"
           echo "::group::alertmanager log"; kubectl -n monitoring logs deploy/alertmanager --tail=50 || true; echo "::endgroup::"
+          echo "::group::prometheus log"; kubectl -n monitoring logs deploy/prometheus --tail=30 || true; echo "::endgroup::"
           echo "::group::prometheus targets + alerts"; kubectl -n monitoring exec deploy/prometheus -- wget -qO- 'http://localhost:9090/api/v1/targets?state=active' | head -c 3000 || true; echo; kubectl -n monitoring exec deploy/prometheus -- wget -qO- http://localhost:9090/api/v1/alerts || true; echo "::endgroup::"
           kubectl -n beacon get pods -o wide || true
           echo "::group::drift events"; curl -s localhost:8080/api/v1/drift-events | python3 -m json.tool | head -200 || true; echo "::endgroup::"
