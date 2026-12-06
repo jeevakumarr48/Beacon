@@ -38,6 +38,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          sudo apt-get install -y -qq ffmpeg >/dev/null
           pip install -q httpx playwright && python -m playwright install --with-deps chromium >/dev/null
           python scripts/demo_story.py demo-out
           cd demo-out
