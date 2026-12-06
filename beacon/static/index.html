@@ -160,7 +160,7 @@ async function audit(){const a=await api("/api/v1/audit-events?limit=300");$("#a
 window.addEventListener("hashchange",()=>{flash="";render();});
 api("/api/v1/health").then(h=>{$("#mode").textContent=`${h.cluster} · ${h.dry_run?"dry-run":"live"} · Git ${String(h.desired_state.commit||"?").slice(0,7)}`;}).catch(()=>{});
 render();
-setInterval(()=>{const {page}=route();if(!["simulate"].includes(page)&&!document.activeElement.matches("input,select,textarea"))render();},4000);
+setInterval(()=>{const {page}=route();if(!window.__beaconPause&&!["simulate"].includes(page)&&!document.activeElement.matches("input,select,textarea"))render();},4000);
 </script>
 </body>
 </html>

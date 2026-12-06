@@ -139,6 +139,14 @@ def main() -> None:
         card("Step 4 · GitOps remediation", f"Pull request #{number} opened on GitHub",
              raw=f'<div class="pr"><h1>{html.escape(pr["title"])}{labels}</h1>{rendered}</div>', seconds=7)
         dash(f"drift/{ev['event_id']}", 1.5)
+        page.evaluate("window.__beaconPause = true")  # no auto-refresh while we type
+        try:
+            page.wait_for_selector("#who", timeout=20000)
+        except Exception:
+            page.screenshot(path=str(OUT / "debug-approval.png"))
+            print("approval state:", api(f"/api/v1/drift-events/{ev['event_id']}")["approval"])
+            print(page.inner_text("body")[:3000])
+            raise
         page.fill("#who", "sre-oncall")
         page.select_option("#role", "service-owner")
         page.select_option("#res", "codify")
@@ -146,6 +154,7 @@ def main() -> None:
         shot("approval-form", 3.5)
         page.click('button:text-is("Approve")')
         time.sleep(1.2)
+        page.evaluate("window.__beaconPause = false")
         shot("approved", 3)
         merge = GH.put(f"/repos/{REPO}/pulls/{number}/merge", json={"merge_method": "squash"})
         merge.raise_for_status()
