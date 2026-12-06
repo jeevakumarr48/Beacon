@@ -30,12 +30,15 @@ class Settings:
     )
     git_repo_root: Path = field(default_factory=lambda: Path(os.getenv("BEACON_GIT_ROOT", ROOT)))
     config_dir: Path = field(default_factory=lambda: Path(os.getenv("BEACON_CONFIG_DIR", ROOT / "config")))
+    outbox_dir: Path | None = field(default_factory=lambda: Path(p) if (p := os.getenv("BEACON_OUTBOX_DIR")) else None)
     db_path: str = field(default_factory=lambda: os.getenv("BEACON_DB", str(ROOT / "beacon.db")))
     dry_run: bool = field(default_factory=lambda: _env_bool("BEACON_DRY_RUN", True))
     # Write remediation PRs to a local outbox even when not in dry-run (used by the kind e2e test).
     pr_outbox: bool = field(default_factory=lambda: _env_bool("BEACON_PR_OUTBOX", False))
     # Fetch the GitOps base branch and check it out (detached) when desired state reloads.
     git_sync: bool = field(default_factory=lambda: _env_bool("BEACON_GIT_SYNC", False))
+    # After a merge, wait until the local checkout has the merge commit before re-reading Git.
+    wait_for_merge: bool = field(default_factory=lambda: _env_bool("BEACON_WAIT_FOR_MERGE", False))
     pr_poll_seconds: int = field(default_factory=lambda: int(os.getenv("BEACON_PR_POLL_SECONDS", "15")))
     github_token: str | None = field(default_factory=lambda: os.getenv("BEACON_GITHUB_TOKEN"))
     github_repo: str | None = field(default_factory=lambda: os.getenv("BEACON_GITHUB_REPO"))  # owner/name

@@ -1,4 +1,7 @@
 # Beacon in-cluster. Least privilege: read-only watch on the namespaces it guards.
+# Secrets (create with scripts/deploy-beacon.sh):
+#   beacon-secrets:  BEACON_* settings (GitHub token, Argo CD URL/token, API token, ...)
+#   beacon-git-sync: GITSYNC_REPO, GITSYNC_REF, GITSYNC_USERNAME, GITSYNC_PASSWORD
 apiVersion: v1
 kind: Namespace
 metadata: {name: beacon}
@@ -6,6 +9,7 @@ metadata: {name: beacon}
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: beacon, namespace: beacon}
+automountServiceAccountToken: true
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -26,37 +30,49 @@ kind: Deployment
 metadata: {name: beacon, namespace: beacon, labels: {app: beacon}}
 spec:
   replicas: 1
+  strategy: {type: Recreate}   # single writer to the SQLite audit log
   selector: {matchLabels: {app: beacon}}
   template:
     metadata: {labels: {app: beacon}}
     spec:
       serviceAccountName: beacon
-      securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001}
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001,
+                        seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: beacon
           image: ghcr.io/jeevakumarr48/beacon:latest
-          envFrom: [{secretRef: {name: beacon-secrets, optional: true}}]
+          imagePullPolicy: IfNotPresent
+          envFrom: [{secretRef: {name: beacon-secrets}}]
           env:
             - {name: BEACON_GIT_ROOT, value: /repo/beacon}
             - {name: BEACON_GITOPS_PATH, value: /repo/beacon/gitops/apps/payment-api/overlays/prod-sim}
             - {name: BEACON_NAMESPACES, value: payments}
+            - {name: BEACON_OUTBOX_DIR, value: /data/outbox}
+            - {name: BEACON_WAIT_FOR_MERGE, value: "true"}
+            - {name: BEACON_DB, value: /data/beacon.db}
+            - {name: HOME, value: /tmp}
+            # The repo is written by git-sync (another uid); let git read it.
+            - {name: GIT_CONFIG_COUNT, value: "1"}
+            - {name: GIT_CONFIG_KEY_0, value: safe.directory}
+            - {name: GIT_CONFIG_VALUE_0, value: "*"}
           ports: [{containerPort: 8080, name: http}]
+          startupProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 2, failureThreshold: 60}
           readinessProbe: {httpGet: {path: /readyz, port: http}, periodSeconds: 5}
           livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10}
           resources:
             requests: {cpu: 50m, memory: 128Mi}
-            limits: {cpu: 500m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 384Mi}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-          volumeMounts: [{name: repo, mountPath: /repo}, {name: data, mountPath: /data}, {name: tmp, mountPath: /tmp}]
-        # Keeps a fresh copy of the GitOps repo for the desired-state engine.
+          volumeMounts: [{name: repo, mountPath: /repo, readOnly: true}, {name: data, mountPath: /data}, {name: tmp, mountPath: /tmp}]
+        # Keeps a fresh checkout of the GitOps repo for the desired-state engine.
         - name: git-sync
           image: registry.k8s.io/git-sync/git-sync:v4.4.0
-          args: ["--repo=$(REPO_URL)", "--ref=main", "--root=/repo", "--link=beacon", "--period=30s"]
+          envFrom: [{secretRef: {name: beacon-git-sync}}]
           env:
-            - {name: REPO_URL, valueFrom: {secretKeyRef: {name: beacon-secrets, key: REPO_URL}}}
-            - {name: GITSYNC_USERNAME, value: x-access-token}
-            - {name: GITSYNC_PASSWORD, valueFrom: {secretKeyRef: {name: beacon-secrets, key: BEACON_GITHUB_TOKEN}}}
-          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 100m, memory: 64Mi}}
+            - {name: GITSYNC_ROOT, value: /repo}
+            - {name: GITSYNC_LINK, value: beacon}
+            - {name: GITSYNC_PERIOD, value: 10s}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           volumeMounts: [{name: repo, mountPath: /repo}, {name: tmp, mountPath: /tmp}]
       volumes:
@@ -66,7 +82,7 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: beacon, namespace: beacon}
+metadata: {name: beacon, namespace: beacon, labels: {app: beacon}}
 spec:
   selector: {app: beacon}
   ports: [{port: 8080, targetPort: http, name: http}]

@@ -38,30 +38,35 @@ jobs:
           TARGET_REVISION: ${{ env.PR_MODE == 'github' && env.E2E_BASE || github.event.pull_request.head.sha || github.sha }}
           REPO_URL: https://github.com/${{ github.repository }}
         run: ./scripts/up.sh
-      - name: Start Beacon
+      - name: Prometheus, Alertmanager and latency simulator
+        run: ./scripts/monitoring-up.sh
+      - name: Deploy Beacon in-cluster
         env:
-          BEACON_DRY_RUN: "false"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_URL: https://github.com/${{ github.repository }}
           BEACON_PR_OUTBOX: ${{ env.PR_MODE == 'github' && 'false' || 'true' }}
-          BEACON_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BEACON_GITHUB_REPO: ${{ github.repository }}
-          BEACON_GITHUB_BASE: ${{ env.E2E_BASE }}
-          BEACON_GIT_SYNC: ${{ env.PR_MODE == 'github' && 'true' || 'false' }}
+          BEACON_GITHUB_BASE: ${{ env.PR_MODE == 'github' && env.E2E_BASE || github.head_ref || github.ref_name }}
           BEACON_PR_POLL_SECONDS: "5"
-          BEACON_DB: /tmp/beacon.db
         run: |
+          ./scripts/deploy-beacon.sh
+          nohup kubectl -n beacon port-forward svc/beacon 8080:8080 > /tmp/pf.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:8080/readyz && break; sleep 2; done
           python -m venv .venv && .venv/bin/pip install -q -e '.[dev]'
-          nohup ./scripts/run-local.sh > /tmp/beacon.log 2>&1 &
-          for i in $(seq 1 60); do curl -sf localhost:8080/readyz && break; sleep 2; done
       - name: Run end-to-end scenarios
         env:
           BEACON_E2E: "1"
+          BEACON_E2E_IN_CLUSTER: "1"
+          BEACON_E2E_REAL_ALERTS: "1"
           BEACON_E2E_GITHUB: ${{ env.PR_MODE == 'github' && '1' || '0' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: .venv/bin/pytest -v -s tests/e2e
       - name: Diagnostics
         if: always()
         run: |
-          echo "::group::beacon log"; tail -n 300 /tmp/beacon.log || true; echo "::endgroup::"
+          echo "::group::beacon log"; kubectl -n beacon logs deploy/beacon -c beacon --tail=300 || true; echo "::endgroup::"
+          echo "::group::git-sync log"; kubectl -n beacon logs deploy/beacon -c git-sync --tail=50 || true; echo "::endgroup::"
+          echo "::group::alertmanager log"; kubectl -n monitoring logs deploy/alertmanager --tail=50 || true; echo "::endgroup::"
+          kubectl -n beacon get pods -o wide || true
           echo "::group::drift events"; curl -s localhost:8080/api/v1/drift-events | python3 -m json.tool | head -200 || true; echo "::endgroup::"
           kubectl -n argocd get applications -o wide || true
           kubectl -n payments get all,networkpolicy || true

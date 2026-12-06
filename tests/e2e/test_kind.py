@@ -22,6 +22,19 @@ NS = "payments"
 # branch) and the test merges them through the GitHub API, like a reviewer would.
 REAL_GITHUB = os.getenv("BEACON_E2E_GITHUB") == "1"
 REPO = os.getenv("GITHUB_REPOSITORY", "")
+# With BEACON_E2E_REAL_ALERTS=1 the latency alert comes from Prometheus + Alertmanager in the
+# cluster (deploy/monitoring/stack.yaml) instead of being posted to Beacon by the test.
+REAL_ALERTS = os.getenv("BEACON_E2E_REAL_ALERTS") == "1"
+
+
+def set_latency(p95: float) -> None:
+    subprocess.run(["kubectl", "-n", "monitoring", "exec", "deploy/latency-sim", "--", "python", "-c",
+                    f"import urllib.request as u; u.urlopen('http://localhost:8000/set?p95={p95}')"],
+                   check=True, capture_output=True)
+
+
+def active_incident(alert: str) -> dict | None:
+    return next((i for i in api("GET", "/api/v1/incidents") if i["alert"] == alert and i["status"] == "active"), None)
 
 
 def gh_merge(pr_url: str) -> None:
@@ -90,10 +103,16 @@ def test_01_no_false_positives_on_a_healthy_cluster():
 
 
 def test_02_emergency_scaling():
-    api("POST", "/api/v1/webhooks/alertmanager", json={"version": "4", "status": "firing", "alerts": [{
-        "status": "firing", "fingerprint": "e2e-latency",
-        "labels": {"alertname": "PaymentApiLatencyHigh", "service": "payment-api", "namespace": NS, "severity": "high"},
-        "annotations": {"summary": "payment-api p95 latency > 800ms"}}]})
+    if REAL_ALERTS:
+        # p95 goes to 1.2s; Prometheus fires PaymentApiLatencyHigh after 10s; Alertmanager tells Beacon.
+        set_latency(1.2)
+        inc = wait_for(lambda: active_incident("PaymentApiLatencyHigh"), 120, 2, "real latency alert in Beacon")
+        assert inc["service"] == "payment-api" and inc["namespace"] == NS
+    else:
+        api("POST", "/api/v1/webhooks/alertmanager", json={"version": "4", "status": "firing", "alerts": [{
+            "status": "firing", "fingerprint": "e2e-latency",
+            "labels": {"alertname": "PaymentApiLatencyHigh", "service": "payment-api", "namespace": NS, "severity": "high"},
+            "annotations": {"summary": "payment-api p95 latency > 800ms"}}]})
     t0 = time.time()
     kubectl("scale", "deployment/payment-api", "--replicas=12")
     ev = wait_for(lambda: find("replica_change"), 30, 0.5, "replica drift")
@@ -119,9 +138,17 @@ def test_02_emergency_scaling():
         final = wait_verified(ev["event_id"])
         assert final["remediation"]["verification"]["checks"]["argocd_synced"] is True
         assert kubectl("get", "deploy/payment-api", "-o", "jsonpath={.spec.replicas}") == "12"
-    api("POST", "/api/v1/webhooks/alertmanager", json={"alerts": [{
-        "status": "resolved", "fingerprint": "e2e-latency",
-        "labels": {"alertname": "PaymentApiLatencyHigh", "service": "payment-api", "namespace": NS}}]})
+    if REAL_ALERTS:
+        # Latency back within SLO: Prometheus resolves the alert and Alertmanager sends the resolution.
+        set_latency(0.1)
+        wait_for(lambda: not active_incident("PaymentApiLatencyHigh"), 180, 3, "real alert to resolve")
+        inc = next(i for i in api("GET", "/api/v1/incidents") if i["alert"] == "PaymentApiLatencyHigh")
+        assert ev["event_id"] in inc["related_drift_events"]
+        assert any("resolved" in t["text"].lower() for t in inc["timeline"])
+    else:
+        api("POST", "/api/v1/webhooks/alertmanager", json={"alerts": [{
+            "status": "resolved", "fingerprint": "e2e-latency",
+            "labels": {"alertname": "PaymentApiLatencyHigh", "service": "payment-api", "namespace": NS}}]})
 
 
 def test_03_networkpolicy_deletion_restored_through_argocd_and_verified():
@@ -153,3 +180,29 @@ def test_05_metrics_exposed():
     text = httpx.get(URL + "/metrics", timeout=10).text
     assert "beacon_watch_events_total" in text
     assert "beacon_detection_latency_seconds_bucket" in text
+
+
+IN_CLUSTER = os.getenv("BEACON_E2E_IN_CLUSTER") == "1"
+
+
+@pytest.mark.skipif(not IN_CLUSTER, reason="Beacon runs outside the cluster")
+def test_06_beacon_runs_with_least_privilege():
+    sa = "system:serviceaccount:beacon:beacon"
+
+    def can(verb: str, res: str) -> bool:
+        out = subprocess.run(["kubectl", "auth", "can-i", verb, res, "-n", NS, f"--as={sa}"], capture_output=True, text=True)
+        return out.stdout.strip() == "yes"
+
+    assert can("watch", "deployments") and can("list", "networkpolicies")
+    for verb, res in [("delete", "networkpolicies"), ("patch", "deployments"), ("create", "pods"), ("get", "secrets")]:
+        assert not can(verb, res), f"beacon can {verb} {res}"
+    health = api("GET", "/api/v1/health")
+    assert health["watcher_ready"] is True and health["desired_state"]["commit"]
+
+
+@pytest.mark.skipif(not (IN_CLUSTER and REAL_ALERTS), reason="needs in-cluster Prometheus")
+def test_07_prometheus_scrapes_beacon_metrics():
+    q = subprocess.run(["kubectl", "-n", "monitoring", "exec", "deploy/prometheus", "--", "wget", "-qO-",
+                        "http://localhost:9090/api/v1/query?query=beacon_drift_detected_total"],
+                       capture_output=True, text=True, check=True).stdout
+    assert '"result":[{' in q, q

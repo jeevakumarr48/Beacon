@@ -1,0 +1,143 @@
+# Minimal monitoring for the local cluster: a latency simulator for payment-api,
+# Prometheus with an SLO alert rule, and Alertmanager routing alerts to Beacon.
+apiVersion: v1
+kind: Namespace
+metadata: {name: monitoring}
+---
+# Stand-in for payment-api's latency histogram. Set p95 with:
+#   kubectl -n monitoring exec deploy/latency-sim -- python -c "import urllib.request as u; u.urlopen('http://localhost:8000/set?p95=1.2')"
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: latency-sim, namespace: monitoring}
+data:
+  sim.py: |
+    import http.server, urllib.parse
+    state = {"p95": 0.12}
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            u = urllib.parse.urlparse(self.path)
+            if u.path == "/set":
+                state["p95"] = float(urllib.parse.parse_qs(u.query)["p95"][0])
+                body = b"ok\n"
+            elif u.path == "/metrics":
+                body = ('# TYPE payment_api_request_latency_p95_seconds gauge\n'
+                        f'payment_api_request_latency_p95_seconds{{service="payment-api",namespace="payments"}} {state["p95"]}\n').encode()
+            else:
+                self.send_response(404); self.end_headers(); return
+            self.send_response(200); self.end_headers(); self.wfile.write(body)
+        def log_message(self, *a): pass
+    http.server.ThreadingHTTPServer(("", 8000), H).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: latency-sim, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: latency-sim}}
+  template:
+    metadata: {labels: {app: latency-sim}}
+    spec:
+      containers:
+        - name: sim
+          image: python:3.12-slim
+          command: [python, /app/sim.py]
+          ports: [{containerPort: 8000}]
+          volumeMounts: [{name: app, mountPath: /app}]
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 100m, memory: 64Mi}}
+      volumes: [{name: app, configMap: {name: latency-sim}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: latency-sim, namespace: monitoring}
+spec: {selector: {app: latency-sim}, ports: [{port: 8000}]}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: prometheus, namespace: monitoring}
+data:
+  prometheus.yml: |
+    global: {scrape_interval: 5s, evaluation_interval: 5s}
+    alerting:
+      alertmanagers: [{static_configs: [{targets: ["alertmanager:9093"]}]}]
+    rule_files: [/etc/prometheus/rules.yml]
+    scrape_configs:
+      - job_name: payment-api
+        static_configs: [{targets: ["latency-sim:8000"]}]
+      - job_name: beacon
+        static_configs: [{targets: ["beacon.beacon.svc:8080"]}]
+  rules.yml: |
+    groups:
+      - name: payment-api-slo
+        rules:
+          - alert: PaymentApiLatencyHigh
+            expr: payment_api_request_latency_p95_seconds{service="payment-api"} > 0.8
+            for: 10s
+            labels: {severity: high}
+            annotations: {summary: "payment-api p95 latency > 800ms"}
+      - name: beacon
+        rules:
+          - alert: BeaconCriticalSecurityDrift
+            expr: sum(beacon_open_drift{severity="critical"}) > 0
+            for: 30s
+            labels: {severity: critical, service: beacon}
+            annotations: {summary: "Beacon has open critical drift"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: prometheus}}
+  template:
+    metadata: {labels: {app: prometheus}}
+    spec:
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.1.0
+          args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus]
+          ports: [{containerPort: 9090}]
+          volumeMounts: [{name: cfg, mountPath: /etc/prometheus}, {name: data, mountPath: /prometheus}]
+          resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {cpu: 500m, memory: 512Mi}}
+      volumes: [{name: cfg, configMap: {name: prometheus}}, {name: data, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prometheus, namespace: monitoring}
+spec: {selector: {app: prometheus}, ports: [{port: 9090}]}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: alertmanager, namespace: monitoring}
+data:
+  alertmanager.yml: |
+    route:
+      receiver: beacon
+      group_by: [alertname, service, namespace]
+      group_wait: 1s
+      group_interval: 5s
+      repeat_interval: 1h
+    receivers:
+      - name: beacon
+        webhook_configs:
+          - url: http://beacon.beacon.svc:8080/api/v1/webhooks/alertmanager
+            send_resolved: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: alertmanager, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: alertmanager}}
+  template:
+    metadata: {labels: {app: alertmanager}}
+    spec:
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:v0.28.1
+          args: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/alertmanager]
+          ports: [{containerPort: 9093}]
+          volumeMounts: [{name: cfg, mountPath: /etc/alertmanager}, {name: data, mountPath: /alertmanager}]
+          resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}
+      volumes: [{name: cfg, configMap: {name: alertmanager}}, {name: data, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: alertmanager, namespace: monitoring}
+spec: {selector: {app: alertmanager}, ports: [{port: 9093}]}

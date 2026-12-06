@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import subprocess
 import threading
+import time
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
@@ -49,7 +50,7 @@ class Beacon:
         if pr_client is None:
             pr_client = (GitHubClient(settings.github_token, settings.github_repo, settings.github_base)
                          if settings.github_token and settings.github_repo and not (settings.dry_run or settings.pr_outbox)
-                         else OutboxPRClient(Path(settings.git_repo_root) / ".beacon-outbox"))
+                         else OutboxPRClient(settings.outbox_dir or Path(settings.git_repo_root) / ".beacon-outbox"))
         self.pr = pr_client
         if argocd is None:
             argocd = (ArgoCDClient(settings.argocd_url, settings.argocd_token, settings.argocd_verify_tls)
@@ -339,8 +340,26 @@ class Beacon:
         event.status = DriftStatus.SYNCING
         self.store.audit("beacon", "reconcile.sync_triggered", event.event_id, {"argocd": res})
 
+    def _wait_for_commit(self, sha: str, timeout: float = 120) -> bool:
+        """Wait until the local GitOps checkout contains ``sha`` (git-sync or a fetch brings it in)."""
+        root = Path(self.settings.git_repo_root)
+        deadline = time.monotonic() + timeout
+        while True:
+            if self.settings.git_sync:
+                self.reload_desired(pull=True)
+            res = subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", sha, "HEAD"],
+                                 capture_output=True, timeout=30)
+            if res.returncode == 0:
+                return True
+            if time.monotonic() > deadline:
+                log.warning("merge commit %s did not reach %s within %ss", sha, root, timeout)
+                return False
+            time.sleep(3)
+
     def on_pr_merged(self, event_id: str, merge_sha: str | None = None) -> DriftEvent:
-        """Called by the GitHub webhook (or CLI) once a remediation PR is merged."""
+        """Called by the PR poller, the GitHub webhook or the CLI once a remediation PR is merged."""
+        if merge_sha and self.settings.wait_for_merge:
+            self._wait_for_commit(merge_sha)  # outside the lock: the watcher keeps running
         with self._lock:
             event = self.store.get_drift(event_id)
             if event is None:
