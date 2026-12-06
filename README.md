@@ -18,6 +18,10 @@ tamper-evident audit log.
 
 ![Beacon demo, recorded on a real cluster](docs/demo.gif)
 
+<sub>Recorded automatically on a real kind cluster with Argo CD, Prometheus, Alertmanager,
+Beacon in-cluster and a real GitHub PR (`.github/workflows/demo.yaml`).
+[MP4 version](docs/demo.mp4).</sub>
+
 ## The story in five steps
 
 This exact flow runs on a real cluster (kind + Argo CD + Prometheus + Alertmanager,
@@ -30,6 +34,16 @@ Beacon in-cluster, real GitHub PRs) in CI. See [the demo script](docs/demo-scrip
 | 3 | **Risk and incident context**: emergency reliability change, medium risk, allowed | Scored risk with a full breakdown, severity floors, baseline policy checks, and correlation with the active incident on the same service |
 | 4 | **A real GitHub PR** ("Codify emergency replica change") and **a human approval** | PR opened at detection time with the diff, risk, incident and rollback plan. Approval in the dashboard, CLI or API; critical changes need two different people |
 | 5 | **Argo CD reconciles, Beacon verifies** | Beacon spots the merge by polling the PR, waits for the commit to reach its Git checkout, triggers the Argo CD sync, then checks: resource matches Git, rollout healthy, Argo CD synced, no critical alerts |
+
+<details><summary>Frames from the recording</summary>
+
+| | |
+|---|---|
+| ![Manual change](docs/demo-frames/03-step-1--manual-change.png) | ![Detection](docs/demo-frames/04-step-2--detection.png) |
+| ![Risk and incident](docs/demo-frames/07-drift-detail.png) | ![GitHub PR](docs/demo-frames/09-step-4--gitops-remediation.png) |
+| ![Approval](docs/demo-frames/10-approval-form.png) | ![Argo CD and verification](docs/demo-frames/13-step-5--reconcile-and-verify.png) |
+
+</details>
 
 A deleted `NetworkPolicy` takes the other path: critical security drift, auto-reconcile
 blocked, `[URGENT]` restore PR, two approvers, Argo CD restores it, verified.
@@ -147,4 +161,3 @@ tests/     unit tests + e2e against a real cluster
 
 Kyverno as the policy source, dev/staging/prod-sim multi-cluster, OIDC login, more resource
 types (StatefulSet, HPA, Secret metadata), and more notification channels.
-
