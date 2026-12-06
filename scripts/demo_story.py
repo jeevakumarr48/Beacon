@@ -40,7 +40,7 @@ h1{font-size:40px;margin:8px 0 18px}p{color:#aab3c5;margin:0 0 18px}
 pre{background:#05070a;border:1px solid #262b36;border-radius:10px;padding:18px 22px;font:15px/1.5 ui-monospace,Menlo,monospace;
 color:#c9f7c9;white-space:pre-wrap;max-height:430px;overflow:hidden}
 .pr{background:#fff;color:#1f2328;border-radius:10px;padding:18px 26px;max-height:520px;overflow:hidden;font-size:14px}
-.pr h1{font-size:22px;margin:0 0 6px}.pr table{border-collapse:collapse}.pr td,.pr th{border:1px solid #d0d7de;padding:4px 8px}
+.pr h1{font-size:22px;margin:0 0 6px}.pr code,.pr td,.pr li,.pr p{color:#1f2328}.pr code{background:#eff1f3;padding:1px 4px;border-radius:4px}.pr table{border-collapse:collapse}.pr td,.pr th{border:1px solid #d0d7de;padding:4px 8px}
 .badge{display:inline-block;background:#8250df;color:#fff;border-radius:14px;padding:2px 12px;font-size:13px;margin-left:8px}
 """
 
