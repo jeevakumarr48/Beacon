@@ -2,165 +2,148 @@
 
 **A real-time safety and decision layer for Kubernetes changes.**
 
-Beacon watches live Kubernetes objects, compares them with the desired state in Git,
-ignores controller noise, classifies what actually changed by security, reliability,
-cost and compliance risk, links the change to any active incident, decides what should
-happen next, and remediates only through Git and Argo CD after a human approves.
-Every step lands in a tamper-evident audit log.
+[![ci](https://github.com/jeevakumarr48/Beacon/actions/workflows/ci.yaml/badge.svg)](https://github.com/jeevakumarr48/Beacon/actions/workflows/ci.yaml)
+[![e2e](https://github.com/jeevakumarr48/Beacon/actions/workflows/e2e.yaml/badge.svg)](https://github.com/jeevakumarr48/Beacon/actions/workflows/e2e.yaml)
 
-> What changed, why does it matter, who is affected, and what is the safe next action?
+Teams declare infrastructure in Git, then change production by hand during incidents.
+Most tools either ignore that drift or blindly revert it. Beacon answers the question
+on-call actually has:
 
-```text
-kubectl scale / edit / delete
-        │  (Kubernetes watch API)
-        ▼
- Watcher ──► Desired state (Git, kustomize) ──► Meaningful diff (field ownership)
-        ──► Risk engine ──► Incident correlation (Alertmanager) ──► Decision engine
-        ──► Approval ──► GitHub PR ──► Argo CD sync ──► Verification ──► Audit log
-```
+> **What changed, why does it matter, who is affected, and what is the safe next action?**
 
-## What works today (MVP slice 1)
+It watches the cluster in real time, compares every change with Git, scores the risk,
+links it to live alerts, decides what should happen, fixes things **only through a
+reviewed pull request and Argo CD**, then verifies the result. Every step is written to a
+tamper-evident audit log.
 
-| Area | Status |
+![Beacon demo, recorded on a real cluster](docs/demo.gif)
+
+## The story in five steps
+
+This exact flow runs on a real cluster (kind + Argo CD + Prometheus + Alertmanager,
+Beacon in-cluster, real GitHub PRs) in CI. See [the demo script](docs/demo-script.md).
+
+| # | What happens | How Beacon does it |
+|---|---|---|
+| 1 | Prometheus fires `PaymentApiLatencyHigh`; an engineer runs `kubectl scale deployment payment-api --replicas=12` | Alertmanager posts the alert to Beacon, which opens an incident |
+| 2 | **Beacon detects the change in ~0.1 s** | Kubernetes watch API (resume from `resourceVersion`, bookmarks, relist on 410). Compares only the fields Git owns, so controller noise never shows up. Attributes the change to `kubectl` from `managedFields` field ownership |
+| 3 | **Risk and incident context**: emergency reliability change, medium risk, allowed | Scored risk with a full breakdown, severity floors, baseline policy checks, and correlation with the active incident on the same service |
+| 4 | **A real GitHub PR** ("Codify emergency replica change") and **a human approval** | PR opened at detection time with the diff, risk, incident and rollback plan. Approval in the dashboard, CLI or API; critical changes need two different people |
+| 5 | **Argo CD reconciles, Beacon verifies** | Beacon spots the merge by polling the PR, waits for the commit to reach its Git checkout, triggers the Argo CD sync, then checks: resource matches Git, rollout healthy, Argo CD synced, no critical alerts |
+
+A deleted `NetworkPolicy` takes the other path: critical security drift, auto-reconcile
+blocked, `[URGENT]` restore PR, two approvers, Argo CD restores it, verified.
+
+## What makes it different
+
+* **Meaningful drift, not every diff.** Field-ownership rules (`config/ownership.yaml`) say
+  which fields Git, the HPA or controllers own. Live-only fields are ignored unless they are
+  dangerous (privileged, hostPath, an extra container).
+* **Risk-aware, not binary.** `score = impact + security + reliability + cost + compliance +
+  service + environment + incident context − reversibility`, with severity floors so a
+  deleted NetworkPolicy is never "medium".
+* **Incident-aware.** The same `kubectl scale` is an *emergency change* during a latency alert
+  and an *unauthorized change* on a quiet afternoon.
+* **Human-controlled and GitOps-native.** Beacon's RBAC is read-only. It never writes to the
+  cluster; every fix is a PR that Argo CD applies.
+* **Auditable.** Append-only SQLite table (triggers reject UPDATE/DELETE) with a SHA-256 hash
+  chain; `/api/v1/health` reports whether the chain is intact.
+
+## Proven on a real cluster
+
+Every push runs the scenarios on kind with Argo CD, Prometheus and Alertmanager, with Beacon
+deployed in-cluster. A manual and weekly run also opens and merges real GitHub PRs.
+
+| Check | Result |
 |---|---|
-| Watcher: list + watch from `resourceVersion`, bookmarks, relist on 410 Gone, backoff | ✅ |
-| Desired state: kustomize render (binary or built-in subset), Git commit tracking | ✅ |
-| Meaningful diff: ignores status, defaults, metadata noise, HPA-owned replicas; matches containers by name; compares quantities by value; flags sensitive live-only fields (privileged, hostPath, new containers) | ✅ |
-| Resources: Deployment, Service, NetworkPolicy, Ingress, ConfigMap, Role, RoleBinding | ✅ |
-| Risk engine: score breakdown, severity floors, baseline policy checks, plain-English explanation | ✅ |
-| Incident correlation: Alertmanager webhook, same-service vs dependency, timeline | ✅ |
-| Decision engine: the spec's matrix (block + PR, approval, emergency follow-up, notify, auto-fix outside prod) | ✅ |
-| Approvals: roles, two-person rule for critical, expiry, reject | ✅ |
-| GitOps remediation: revert or codify PRs on GitHub (or a local outbox in dry-run) | ✅ |
-| Argo CD sync after merge, verification checks | ✅ |
-| Audit trail: append-only SQLite (triggers block UPDATE/DELETE), SHA-256 hash chain, secret redaction | ✅ |
-| REST API, CLI, Prometheus metrics, Slack notifications | ✅ |
-| Simulation: assess a proposed manifest without touching the cluster | ✅ |
-| Web dashboard: overview, live drift feed, drift detail with approve/reject, incidents + timeline, approvals, remediations, simulation, audit log | ✅ |
-| Demo mode: `beacon serve --demo` replays the scenarios with no cluster | ✅ |
-| End-to-end test on a real kind cluster with Argo CD in CI, including real GitHub PRs opened, merged and verified (manual + weekly run) | ✅ |
-| PR merge detection by polling, so no inbound webhook is needed | ✅ |
-| Runs in-cluster (git-sync sidecar, read-only RBAC owned in Git, hardened pod) and is tested that way in CI | ✅ |
-| Real Prometheus + Alertmanager in the test cluster: a latency SLO alert fires, Beacon correlates the change, the alert resolves | ✅ |
-| Demo recording (`docs/demo.gif`) | ✅ |
+| Healthy cluster, real API-server defaults and status | 0 false-positive drift events |
+| `kubectl scale` detected | ~0.1 s after the command returns |
+| Real Prometheus alert → Beacon incident → resolves | ✅ |
+| NetworkPolicy deleted → 2 approvals → PR merged → Argo CD restores → verified | ✅ |
+| Codify PR merged → Git says 12 → cluster verified at 12 | ✅ |
+| Beacon's service account cannot delete, patch, create pods or read secrets | ✅ |
+| Audit hash chain intact after the run | ✅ |
 
-## Try it in 30 seconds (no cluster)
+### Bugs only a real cluster found
+
+These were invisible in unit tests and are now covered by regression tests:
+
+1. **`kubectl scale` was blamed on Argo CD.** Scale writes through the `/scale` subresource,
+   and its `managedFields` entry has no timestamp. Beacon now attributes changes by *which
+   manager owns the changed field*, not by the latest timestamp.
+2. **A controller's status write had the same timestamp as the human change.** Status
+   subresource entries are now ignored for attribution.
+3. **Beacon started before git-sync's first clone** and saw every live object as unmanaged. It
+   now waits for the checkout, reports not-ready without desired state, and follows new commits.
+4. **Beacon flagged its own RBAC as drift**, correctly, because it wasn't in Git. The
+   read-only Role now lives in the namespace's GitOps folder, owned and reviewed by that team.
+
+## Run it
+
+**30 seconds, no cluster:**
 
 ```bash
-pip install -e . && beacon serve --demo     # open http://localhost:8080
+pip install -e . && beacon serve --demo        # http://localhost:8080
 ```
 
-![Demo](docs/demo.gif)
-
-![Overview](docs/dashboard-overview.png)
-![Drift detail](docs/dashboard-drift-detail.png)
-
-## Quick start
+**Real cluster** (needs docker, kind, kubectl):
 
 ```bash
-python -m venv .venv && . .venv/bin/activate
-pip install -e '.[dev]'
-pytest -q                       # 31 unit tests; tests/e2e runs on a kind cluster in CI
-
-# Against a local cluster (needs docker, kind, kubectl)
-GITHUB_TOKEN=<read token for this repo> ./scripts/up.sh   # kind + Argo CD + payment-api
-./scripts/monitoring-up.sh                                 # Prometheus + Alertmanager + latency simulator
-GITHUB_TOKEN=<token> ./scripts/deploy-beacon.sh            # Beacon in-cluster (or ./scripts/run-local.sh)
+GITHUB_TOKEN=<token> ./scripts/up.sh           # kind + Argo CD + payment-api from this repo
+./scripts/monitoring-up.sh                     # Prometheus + Alertmanager + latency simulator
+GITHUB_TOKEN=<token> ./scripts/deploy-beacon.sh
 kubectl -n beacon port-forward svc/beacon 8080:8080
-./scripts/latency.sh 1.2                                   # make the real latency alert fire
 
-./scripts/demo-emergency-scaling.sh       # scenario 1
-./scripts/demo-networkpolicy-deletion.sh  # scenario 2
+./scripts/latency.sh 1.2                       # the latency alert fires
+kubectl -n payments scale deployment payment-api --replicas=12
 beacon drift list
-beacon approve <event-id> --as alice --role service-owner
+beacon approve <event-id> --as sre-oncall --resolution codify
 ```
 
-Dry-run (`BEACON_DRY_RUN=true`, the default) writes remediation PRs to `.beacon-outbox/`
-instead of GitHub and never calls Argo CD. To go live set:
+**Tests:** `pytest -q` (unit, ~1 s). `tests/e2e` runs against the cluster in CI.
+
+## Configuration
 
 | Variable | Purpose |
 |---|---|
-| `BEACON_DRY_RUN=false` | enable GitHub and Argo CD calls |
-| `BEACON_GITHUB_TOKEN`, `BEACON_GITHUB_REPO` (`owner/name`) | open remediation PRs |
+| `BEACON_DRY_RUN` | default `true`: PRs go to a local outbox, no Argo CD calls |
+| `BEACON_GITHUB_TOKEN`, `BEACON_GITHUB_REPO`, `BEACON_GITHUB_BASE` | open remediation PRs |
 | `BEACON_ARGOCD_URL`, `BEACON_ARGOCD_TOKEN`, `BEACON_ARGOCD_APP` | sync after merge |
-| `BEACON_GIT_SYNC=true` | fetch the base branch after a merge (when Beacon runs from a checkout) |
-| `BEACON_PR_POLL_SECONDS` | how often to check remediation PRs for merges (default 15) |
-| `BEACON_SLACK_WEBHOOK` | Slack notifications |
-| `BEACON_API_TOKEN` | bearer token for write endpoints, and GitHub webhook secret |
+| `BEACON_SLACK_WEBHOOK` | Slack Block Kit notifications (`beacon notify-test` checks it) |
+| `BEACON_API_TOKEN` | bearer token for write endpoints and the GitHub webhook signature |
 | `BEACON_NAMESPACES`, `BEACON_CLUSTER`, `BEACON_GITOPS_PATH` | scope |
+| `BEACON_PR_POLL_SECONDS`, `BEACON_WAIT_FOR_MERGE`, `BEACON_GIT_SYNC` | merge detection and Git refresh |
 
-## The two demo scenarios
+Rules live in YAML: field ownership (`config/ownership.yaml`), services, owners, criticality
+and dependencies (`config/services.yaml`), registries and RBAC limits (`config/policy.yaml`).
 
-**Emergency scaling.** Alertmanager reports `PaymentApiLatencyHigh`; an engineer runs
-`kubectl scale deployment payment-api --replicas=12`. Beacon sees the change through the
-watch, reads `managedFields` to attribute it to `kubectl-scale`, correlates it with the
-active incident on the same service, classifies it as an *emergency reliability change*
-(medium), allows it, and immediately opens a PR that codifies 12 replicas. The on-call
-approves "codify" or "revert"; the merge triggers an Argo CD sync and Beacon verifies.
+## Interfaces
 
-**NetworkPolicy deletion.** `kubectl delete networkpolicy payments-default-deny` is
-critical security drift. Beacon blocks auto-reconciliation, opens an `[URGENT]` restore PR,
-and requires two different approvers (service owner and security). After merge Argo CD
-restores the policy, the watcher sees it return, and verification passes.
-
-Both run end-to-end in `tests/test_scenarios.py`.
-
-## How "meaningful" drift works
-
-`config/ownership.yaml` says who owns each field:
-
-```yaml
-Deployment:
-  managed_by_git: [spec.replicas, spec.template.spec.containers[*].image, ...]
-  managed_by_hpa: [spec.replicas]        # ignored when an HPA targets the Deployment
-  sensitive_live_only: [...privileged, spec.template.spec.volumes, spec.template.spec.containers]
-  ignored: [spec.strategy, ...imagePullPolicy, ...]
-```
-
-Fields declared in Git are compared. Fields that exist only in the cluster are API-server
-defaults or controller state and are ignored, unless they are listed as sensitive.
-
-## Risk score
-
-```
-score = change impact + security + reliability + cost + compliance
-      + service criticality + environment criticality + incident context − reversibility
-```
-
-Each rule also sets a severity floor (a deleted NetworkPolicy is always critical), and
-every event stores the full breakdown so the number is explainable. Rules live in
-`beacon/risk.py`; service criticality and ownership in `config/services.yaml`;
-approved registries and RBAC limits in `config/policy.yaml`.
-
-## API
-
-`GET /api/v1/health · clusters · services · drift-events[/{id}] · incidents[/{id}] · policies · approvals · remediations · audit-events · overview · metrics`
-`POST /api/v1/approvals/{id}/approve|reject · remediations · remediations/{event}/merged · drift-events/{id}/verify · simulate · desired-state/reload · webhooks/alertmanager · webhooks/github`
-
-OpenAPI docs at `/docs` when running.
+* **Dashboard:** overview, live drift feed, drift detail with risk breakdown and
+  approve/reject, incidents with timeline, approvals, remediations, simulation, audit log.
+* **API:** `/api/v1/drift-events`, `incidents`, `approvals/{id}/approve`, `remediations`,
+  `simulate`, `audit-events`, `webhooks/alertmanager`, `webhooks/github`, … (OpenAPI at `/docs`).
+* **CLI:** `beacon drift list|show`, `approve`, `reject`, `remediate`, `simulate --file`, `audit verify`.
+* **Metrics:** `beacon_drift_detected_total`, `beacon_detection_latency_seconds`,
+  `beacon_watcher_reconnects_total`, `beacon_remediation_success_total`, …
 
 ## Docs
 
-* [Architecture](docs/architecture.md)
-* [Demo script](docs/demo-script.md)
-* [Threat model](docs/threat-model.md)
+[Architecture](docs/architecture.md) · [Demo script](docs/demo-script.md) · [Threat model](docs/threat-model.md)
 
 ## Layout
 
 ```
-beacon/         watcher, desired_state, ownership, diff, detector, risk, incidents,
-                decision, engine, gitops, argocd, store, notify, metrics, api, cli
-config/         ownership.yaml, services.yaml, policy.yaml
-gitops/         payment-api manifests (base + prod-sim overlay), what Argo CD deploys
-deploy/         kind config, Argo CD Application, Beacon in-cluster manifests, monitoring
-scripts/        up / run-local / demo scenarios / down
-tests/          pytest suite
+beacon/    watcher · desired_state · ownership · diff · detector · risk · incidents
+           decision · engine · gitops · argocd · store · notify · metrics · api · cli
+config/    ownership, services, policy rules
+gitops/    payment-api manifests that Argo CD deploys (and Beacon guards)
+deploy/    kind, Argo CD Application, Beacon in-cluster, Prometheus/Alertmanager
+scripts/   up · monitoring-up · deploy-beacon · latency · demo_story · down
+tests/     unit tests + e2e against a real cluster
 ```
 
-## Safety principles
+## Roadmap
 
-* Beacon never mutates the cluster directly; remediation is always a Git change.
-* Security-critical drift is never auto-reconciled and needs two approvers.
-* Only cosmetic or label drift outside production is fixed automatically.
-* In-cluster RBAC is read-only (`get/list/watch`) on the guarded namespaces.
-* Secret values are never read; secret-looking keys are redacted from the audit log.
+Kyverno as the policy source, dev/staging/prod-sim multi-cluster, OIDC login, more resource
+types (StatefulSet, HPA, Secret metadata), and more notification channels.
