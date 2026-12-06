@@ -173,6 +173,13 @@ def create_app(beacon: Beacon, watcher: Any = None) -> FastAPI:
         except KeyError:
             raise HTTPException(404, "drift event not found") from None
 
+    @app.post("/api/v1/notifications/test", dependencies=[Depends(auth)])
+    def notify_test() -> dict[str, Any]:
+        ok = beacon.notifier.send({"text": ":wave: Beacon test notification: Slack is connected."})
+        if not beacon.settings.slack_webhook:
+            raise HTTPException(400, "BEACON_SLACK_WEBHOOK is not set")
+        return {"sent": ok}
+
     @app.post("/api/v1/simulate")
     def simulate(body: SimulateBody) -> list[dict[str, Any]]:
         try:

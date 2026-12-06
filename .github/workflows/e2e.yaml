@@ -47,6 +47,7 @@ jobs:
           BEACON_PR_OUTBOX: ${{ env.PR_MODE == 'github' && 'false' || 'true' }}
           BEACON_GITHUB_BASE: ${{ env.PR_MODE == 'github' && env.E2E_BASE || github.head_ref || github.ref_name }}
           BEACON_PR_POLL_SECONDS: "5"
+          BEACON_SLACK_WEBHOOK: ${{ secrets.BEACON_SLACK_WEBHOOK }}
         run: |
           ./scripts/deploy-beacon.sh
           nohup kubectl -n beacon port-forward svc/beacon 8080:8080 > /tmp/pf.log 2>&1 &

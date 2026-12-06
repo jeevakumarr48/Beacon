@@ -29,6 +29,7 @@ jobs:
           REPO_URL: https://github.com/${{ github.repository }}
           BEACON_GITHUB_BASE: ${{ env.E2E_BASE }}
           BEACON_PR_POLL_SECONDS: "5"
+          BEACON_SLACK_WEBHOOK: ${{ secrets.BEACON_SLACK_WEBHOOK }}
         run: |
           ./scripts/deploy-beacon.sh
           nohup kubectl -n beacon port-forward svc/beacon 8080:8080 > /tmp/pf.log 2>&1 &

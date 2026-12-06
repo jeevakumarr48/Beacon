@@ -149,6 +149,7 @@ def main(argv: list[str] | None = None) -> None:
     v.add_argument("event_id")
     sm = sub.add_parser("simulate", help="assess a proposed manifest without touching the cluster")
     sm.add_argument("--file", required=True)
+    sub.add_parser("notify-test", help="send a test Slack message through the running Beacon")
     au = sub.add_parser("audit", help="audit log")
     au.add_argument("action", choices=["export", "verify"])
 
@@ -191,6 +192,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd == "simulate":
         with open(args.file) as fh:
             return print(json.dumps(_call("POST", "/api/v1/simulate", json={"manifest": fh.read()}), indent=2))
+    if args.cmd == "notify-test":
+        return print(json.dumps(_call("POST", "/api/v1/notifications/test")))
     if args.cmd == "audit":
         data = _call("GET", "/api/v1/audit-events", params={"limit": 100000})
         if args.action == "verify":

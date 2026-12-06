@@ -50,3 +50,20 @@ def test_simulate(beacon):
     assert f["merge_gate"] == "block"
     assert any("restrict-image-registries" in v for v in f["policy_violations"])
     assert beacon.store.list_drift() == []  # simulation never stores anything
+
+
+def test_slack_blocks_and_test_endpoint(beacon, monkeypatch):
+    from beacon.notify import drift_message
+    k = ("NetworkPolicy", "payments", "payments-default-deny")
+    [ev] = beacon.handle_live(k, None, "DELETED")
+    msg = drift_message(ev, "http://beacon")
+    assert msg["blocks"][0]["type"] == "header" and "CRITICAL" in msg["blocks"][0]["text"]["text"]
+    assert any(b["type"] == "actions" for b in msg["blocks"])
+    assert beacon.notifier.sent, "critical drift should notify"
+
+    sent = []
+    monkeypatch.setattr("beacon.notify.httpx.post", lambda url, json, timeout: sent.append((url, json)) or type("R", (), {"status_code": 200})())
+    beacon.notifier.webhook = beacon.settings.slack_webhook = "https://hooks.slack.com/services/T/B/X"
+    c = TestClient(create_app(beacon))
+    assert c.post("/api/v1/notifications/test").json() == {"sent": True}
+    assert sent[-1][0].startswith("https://hooks.slack.com/")

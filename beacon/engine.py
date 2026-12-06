@@ -274,6 +274,8 @@ class Beacon:
             m.APPROVAL_LATENCY.observe((apr.approved_at - apr.requested_at).total_seconds())
             event.status = DriftStatus.APPROVED
             self.store.save_drift(event)
+            self.notifier.send({"text": f":white_check_mark: {', '.join(a['approver'] for a in apr.approvers)} approved "
+                                        f"`{apr.resolution}` for {event.resource_type}/{event.resource_name} ({event.event_id})"})
             self._execute(event, apr.resolution)
             return apr
 
@@ -473,7 +475,10 @@ class Beacon:
             self.store.save_remediation(rem)
         (m.REMEDIATION_SUCCESS if ok else m.VERIFICATION_FAILURES).inc()
         self.store.audit("beacon", "verification." + ("passed" if ok else "failed"), event_id, result)
-        if not ok:
+        if ok:
+            self.notifier.send({"text": f":large_green_circle: Verified: {event.resource_type}/{event.resource_name} "
+                                        f"matches Git and Argo CD is synced ({event_id})"})
+        else:
             self.notifier.send({"text": f":x: Beacon verification failed for {event.resource_type}/{event.resource_name} "
                                         f"({event_id}): {[k for k, v in checks.items() if not v]}"})
         if event.incident_id and (inc := self.store.get_incident(event.incident_id)):
