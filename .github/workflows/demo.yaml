@@ -47,7 +47,7 @@ jobs:
         run: |
           mkdir /tmp/assets && cp demo-out/beacon-demo.gif demo-out/beacon-demo.mp4 demo-out/*.png /tmp/assets/
           git config user.name "beacon-demo-bot"; git config user.email "beacon-demo-bot@users.noreply.github.com"
-          git switch --orphan demo-assets && git rm -rq --cached . && git clean -fdxq -e .venv
+          git switch --orphan demo-assets && git clean -fdxq
           cp /tmp/assets/* . && git add -A && git commit -qm "Demo recording from run ${{ github.run_id }}"
           git push -f origin demo-assets
       - name: Diagnostics
