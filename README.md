@@ -4,6 +4,7 @@
 
 [![ci](https://github.com/jeevakumarr48/Beacon/actions/workflows/ci.yaml/badge.svg)](https://github.com/jeevakumarr48/Beacon/actions/workflows/ci.yaml)
 [![e2e](https://github.com/jeevakumarr48/Beacon/actions/workflows/e2e.yaml/badge.svg)](https://github.com/jeevakumarr48/Beacon/actions/workflows/e2e.yaml)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/jeevakumarr48/Beacon)
 
 Teams declare infrastructure in Git, then change production by hand during incidents.
 Most tools either ignore that drift or blindly revert it. Beacon answers the question
@@ -99,6 +100,11 @@ These were invisible in unit tests and are now covered by regression tests:
 ```bash
 pip install -e . && beacon serve --demo        # http://localhost:8080
 ```
+
+**Public demo link (free):** click *Deploy to Render* above. It builds `Dockerfile.demo`
+(`render.yaml`) and runs the same in-memory demo, so visitors can open drift events,
+approve them and watch the remediation flow. Free instances sleep when idle, so the first
+visit takes about 30 seconds.
 
 **Real cluster** (needs docker, kind, kubectl):
 

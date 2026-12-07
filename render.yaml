@@ -1,0 +1,10 @@
+# One-click public demo on Render's free plan (no cluster needed).
+# Render dashboard -> New -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: beacon-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile.demo
+    healthCheckPath: /healthz
+    autoDeploy: true

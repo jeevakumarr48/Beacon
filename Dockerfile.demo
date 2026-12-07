@@ -1,0 +1,27 @@
+# Public demo image: no cluster, Beacon replays the story in memory (`beacon serve --demo`).
+# Used by render.yaml; works on any container host that sets $PORT.
+FROM python:3.12-slim AS build
+WORKDIR /src
+COPY pyproject.toml README.md ./
+COPY beacon ./beacon
+RUN pip install --no-cache-dir --prefix=/install .
+
+FROM python:3.12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 10001 --create-home beacon
+COPY --from=build /install /usr/local
+COPY config /app/config
+COPY gitops /app/gitops
+WORKDIR /app
+ENV BEACON_CONFIG_DIR=/app/config \
+    BEACON_GITOPS_PATH=/app/gitops/apps/payment-api/overlays/prod-sim \
+    BEACON_GIT_ROOT=/app \
+    BEACON_DB=:memory: \
+    BEACON_OUTBOX_DIR=/tmp/beacon-outbox \
+    BEACON_DRY_RUN=true \
+    BEACON_GIT_WAIT_SECONDS=0 \
+    BEACON_DEMO_PAUSE=3 \
+    PYTHONUNBUFFERED=1
+USER 10001
+EXPOSE 8080
+CMD ["sh", "-c", "exec beacon serve --demo --port ${PORT:-8080}"]

@@ -69,9 +69,18 @@ def main() -> None:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1280, "height": 800})
 
-        def shot(name: str, seconds: float = 3.0) -> None:
+        def shot(name: str, seconds: float = 3.0, caption: str = "") -> None:
+            if caption:  # burn a subtitle bar into dashboard frames so the video reads without a voice
+                page.evaluate("""c => { let d = document.getElementById('__cap');
+                    if (!d) { d = document.createElement('div'); d.id = '__cap'; document.body.appendChild(d); }
+                    d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99999;padding:16px 40px;' +
+                      'background:rgba(5,7,10,.92);color:#fff;font:600 22px/1.4 system-ui,sans-serif;' +
+                      'text-align:center;border-top:3px solid #5b9cff';
+                    d.textContent = c; }""", caption)
             path = OUT / f"{len(frames):02d}-{name}.png"
             page.screenshot(path=str(path))
+            if caption:
+                page.evaluate("document.getElementById('__cap')?.remove()")
             frames.append((path.name, seconds))
 
         def card(step: str, title: str, text: str = "", pre: str = "", raw: str = "", seconds: float = 4.0) -> None:
@@ -92,7 +101,7 @@ def main() -> None:
              "Live cluster: kind + Argo CD + Prometheus/Alertmanager. Git is the source of truth. "
              "Everything below is real, recorded in CI.", seconds=4)
         dash("overview")
-        shot("overview-clean", 3)
+        shot("overview-clean", 3, "Beacon dashboard: the cluster matches Git, nothing drifted")
 
         # Real incident: latency SLO breach through Prometheus -> Alertmanager -> Beacon.
         sh("kubectl", "-n", "monitoring", "exec", "deploy/latency-sim", "--", "python", "-c",
@@ -118,7 +127,7 @@ def main() -> None:
              pre=f"field:   {ev['field']}\nGit:     {ev['old_value']}\nlive:    {ev['new_value']}\n"
                  f"source:  {ev['source']} ({ev['actor']})", seconds=4)
         dash("drift")
-        shot("drift-feed", 3.5)
+        shot("drift-feed", 3.5, "1 · The manual scale shows up as drift: Git says 3 replicas, the cluster runs 12")
 
         # 3. Risk + incident correlation.
         wait(lambda: api(f"/api/v1/drift-events/{ev['event_id']}")["remediation"], 60, 0.5)
@@ -126,9 +135,9 @@ def main() -> None:
              "The change hit the same service as the active latency incident, so Beacon allows it, "
              "scores it, and opens a follow-up PR instead of blocking the engineer.", seconds=4)
         dash(f"drift/{ev['event_id']}", 2)
-        shot("drift-detail", 5)
+        shot("drift-detail", 5, "2-3 · Who changed what, the risk score, and why it counts as an emergency change")
         dash(f"incidents/{inc['incident_id']}", 1.5)
-        shot("incident-timeline", 4)
+        shot("incident-timeline", 4, "3 · Incident timeline: the latency alert and the manual change, linked")
 
         # 4. Real GitHub PR + human approval.
         detail = api(f"/api/v1/drift-events/{ev['event_id']}")
@@ -152,11 +161,11 @@ def main() -> None:
         page.select_option("#role", "service-owner")
         page.select_option("#res", "codify")
         page.fill("#cmt", "Keep 12 replicas: latency is back within SLO with the extra capacity.")
-        shot("approval-form", 3.5)
+        shot("approval-form", 3.5, "4 · A human approves: keep 12 replicas and write them into Git")
         page.click('button:text-is("Approve")')
         time.sleep(1.2)
         page.evaluate("window.__beaconPause = false")
-        shot("approved", 3)
+        shot("approved", 3, "4 · Approved. Beacon pushes the change as a pull request; it never edits the cluster")
         merge = GH.put(f"/repos/{REPO}/pulls/{number}/merge", json={"merge_method": "squash"})
         merge.raise_for_status()
         card("Step 4 · GitOps remediation", f"Reviewer merges PR #{number}",
@@ -172,13 +181,13 @@ def main() -> None:
         card("Step 5 · Reconcile and verify", f"Argo CD syncs, Beacon verifies: {final['status']}",
              pre=f"$ kubectl -n argocd get application payment-api\n{argo}\n\nlive replicas: {replicas}\n\n{checks}", seconds=6)
         dash(f"drift/{ev['event_id']}", 1.5)
-        shot("verified", 4)
+        shot("verified", 4, "5 · Argo CD synced the merge and Beacon verified the live state: done")
 
         sh("kubectl", "-n", "monitoring", "exec", "deploy/latency-sim", "--", "python", "-c",
            "import urllib.request as u; u.urlopen('http://localhost:8000/set?p95=0.1')")
         wait(lambda: not any(i["status"] == "active" for i in api("/api/v1/incidents")), 180, 3)
         dash("audit", 1.5)
-        shot("audit", 4)
+        shot("audit", 4, "Every step lands in a tamper-evident, hash-chained audit log")
         card("Beacon", "Detect · understand · decide · remediate through Git · verify · audit",
              "Every step above is in a hash-chained, append-only audit log.", seconds=4)
         browser.close()
