@@ -5,11 +5,13 @@ metadata:
   namespace: payments
   labels:
     owner: payments-team
+  annotations:
+    beacon.io/remediation: drv_a76e67b1
 spec:
   podSelector: {}
   policyTypes:
-    - Ingress
-    - Egress
+  - Ingress
+  - Egress
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -23,11 +25,11 @@ spec:
     matchLabels:
       app: payment-api
   policyTypes:
-    - Ingress
+  - Ingress
   ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: gateway
-      ports:
-        - port: 8080
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: gateway
+    ports:
+    - port: 8080
