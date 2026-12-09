@@ -4,128 +4,297 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Beacon</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232563eb'/%3E%3Ccircle cx='12' cy='12' r='3.2' fill='white'/%3E%3Ccircle cx='12' cy='12' r='6.6' fill='none' stroke='white' stroke-opacity='.55' stroke-width='1.6'/%3E%3C/svg%3E">
 <style>
-:root{--bg:#0f1115;--panel:#171a21;--line:#262b36;--text:#e6e8ee;--muted:#8a93a6;--accent:#5b9cff;
---crit:#ff5c6c;--high:#ff9f43;--med:#f5d142;--low:#4cc38a;--info:#8a93a6;}
-@media (prefers-color-scheme: light){:root{--bg:#f6f7f9;--panel:#fff;--line:#e3e6ec;--text:#1b1f27;--muted:#5d6678;}}
-*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
-header{display:flex;align-items:center;gap:24px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:2}
-header h1{font-size:17px;margin:0;letter-spacing:.3px}header h1 span{color:var(--accent)}
-nav a{color:var(--muted);text-decoration:none;margin-right:16px;padding:4px 0;border-bottom:2px solid transparent}
-nav a.on{color:var(--text);border-color:var(--accent)}
-.badge-dry{margin-left:auto;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:12px;padding:2px 10px}
-main{padding:24px;max-width:1280px;margin:0 auto}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:24px}
-.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
-.tile .v{font-size:26px;font-weight:600}.tile .k{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.5px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
-.card h2{font-size:15px;margin:0 0 12px}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
-tr.click{cursor:pointer}tr.click:hover{background:rgba(91,156,255,.07)}
-.sev{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;color:#111}
-.sev.critical{background:var(--crit)}.sev.high{background:var(--high)}.sev.medium{background:var(--med)}.sev.low{background:var(--low)}.sev.informational{background:var(--info)}
-.pill{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:0 8px;font-size:12px;color:var(--muted)}
-code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
-.muted{color:var(--muted)}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:900px){.grid2{grid-template-columns:1fr}}
-.bar{display:flex;align-items:center;gap:8px;margin:3px 0}.bar span:first-child{width:170px;color:var(--muted)}.bar i{height:8px;background:var(--accent);border-radius:4px;display:inline-block}
-.timeline{border-left:2px solid var(--line);margin-left:6px;padding-left:16px}.timeline div{margin-bottom:10px;position:relative}
-.timeline div:before{content:"";position:absolute;left:-22px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--accent)}
-button{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:7px 14px;font-weight:600;cursor:pointer;margin-right:8px}
-button.sec{background:transparent;color:var(--text);border:1px solid var(--line)}button.danger{background:var(--crit)}
-input,select,textarea{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px;font:inherit}
-textarea{width:100%;min-height:260px;font-family:ui-monospace,monospace;font-size:12.5px}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
-.empty{color:var(--muted);padding:16px 0}.flash{padding:8px 12px;border-radius:6px;background:rgba(91,156,255,.15);margin-bottom:12px}
+:root{
+  --bg:#f6f7f9;--surface:#fff;--surface-2:#f9fafb;--border:#e4e7ec;--border-strong:#d0d5dd;
+  --text:#101828;--text-2:#344054;--muted:#667085;--subtle:#98a2b3;
+  --accent:#2563eb;--accent-hover:#1d4ed8;--accent-soft:#eff4ff;
+  --red:#d92d20;--red-soft:#fef3f2;--orange:#e04f16;--orange-soft:#fff4ed;
+  --amber:#b54708;--amber-soft:#fffaeb;--green:#067647;--green-soft:#ecfdf3;
+  --blue:#175cd3;--blue-soft:#eff8ff;--gray:#475467;--gray-soft:#f2f4f7;
+  --shadow:0 1px 2px rgba(16,24,40,.05);--radius:10px;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0c0e12;--surface:#13161c;--surface-2:#181c23;--border:#252a33;--border-strong:#333a46;
+  --text:#f2f4f7;--text-2:#d0d5dd;--muted:#98a2b3;--subtle:#667085;
+  --accent:#4c8dff;--accent-hover:#6aa1ff;--accent-soft:rgba(76,141,255,.12);
+  --red:#f97066;--red-soft:rgba(240,68,56,.14);--orange:#fb8c5a;--orange-soft:rgba(247,144,9,.14);
+  --amber:#fdb022;--amber-soft:rgba(253,176,34,.12);--green:#47cd89;--green-soft:rgba(23,178,106,.14);
+  --blue:#53b1fd;--blue-soft:rgba(46,144,250,.14);--gray:#cfd4dc;--gray-soft:rgba(152,162,179,.14);
+  --shadow:none;
+}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);
+  -webkit-font-smoothing:antialiased}
+.kpi .v,.tbl td,.score,.bar .val,.facts dd{font-variant-numeric:tabular-nums}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+
+/* Top bar */
+.topbar{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--border)}
+.topbar-in{max-width:1280px;margin:0 auto;padding:0 28px;height:56px;display:flex;align-items:center;gap:32px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:15px;letter-spacing:-.01em;color:var(--text)}
+.brand:hover{text-decoration:none}
+nav{display:flex;gap:2px;height:100%}
+nav a{display:flex;align-items:center;padding:0 12px;color:var(--muted);font-weight:500;font-size:13.5px;border-bottom:2px solid transparent;margin-bottom:-1px}
+nav a:hover{color:var(--text);text-decoration:none}
+nav a.on{color:var(--text);border-bottom-color:var(--accent)}
+.env{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-2);border:1px solid var(--border);border-radius:999px;padding:4px 12px;background:var(--surface-2);white-space:nowrap}
+.env .dot{width:7px;height:7px;border-radius:50%;background:var(--subtle)}
+.env .dot.live{background:#17b26a;box-shadow:0 0 0 3px rgba(23,178,106,.18)}
+.env .dot.dry{background:#f79009;box-shadow:0 0 0 3px rgba(247,144,9,.18)}
+.env .sep{color:var(--subtle)}
+
+/* Page */
+main{max-width:1280px;margin:0 auto;padding:28px 28px 64px}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px}
+.page-head h1{font-size:20px;font-weight:650;letter-spacing:-.015em;margin:0}
+.page-head p{margin:4px 0 0;color:var(--muted);font-size:13.5px}
+.crumbs{font-size:13px;color:var(--muted);margin-bottom:8px}.crumbs a{color:var(--muted)}.crumbs span{margin:0 6px;color:var(--subtle)}
+
+/* Cards */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:20px;overflow:hidden}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid var(--border)}
+.card-head h2{font-size:14px;font-weight:600;margin:0;display:flex;align-items:center;gap:8px}
+.card-head .meta{font-size:12.5px;color:var(--muted)}
+.card-body{padding:18px 20px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}.grid2>.card{margin-bottom:20px}
+@media(max-width:960px){.grid2{grid-template-columns:1fr}}
+
+/* KPIs */
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-bottom:24px}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}}@media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px}
+.kpi .k{font-size:12.5px;color:var(--muted);font-weight:500}
+.kpi .v{font-size:26px;font-weight:650;letter-spacing:-.02em;margin-top:6px;line-height:1.15}
+.kpi .v.bad{color:var(--red)}.kpi .v.warn{color:var(--amber)}.kpi .v.good{color:var(--green)}
+.kpi .h{font-size:12px;color:var(--subtle);margin-top:2px}
+
+/* Tables */
+.tbl{width:100%;border-collapse:collapse;table-layout:auto}
+.tbl th{text-align:left;font-size:12px;font-weight:500;color:var(--muted);background:var(--surface-2);padding:9px 16px;border-bottom:1px solid var(--border);white-space:nowrap}
+.tbl td{padding:12px 16px;border-bottom:1px solid var(--border);vertical-align:middle;color:var(--text-2)}
+.tbl tr:last-child td{border-bottom:0}
+.tbl tr.click{cursor:pointer}.tbl tr.click:hover td{background:var(--surface-2)}
+.tbl.fixed{table-layout:fixed}.tbl.fixed td{overflow:hidden;text-overflow:ellipsis}.tbl td.fill{max-width:0;width:100%}.tbl td.fill .diff{max-width:none}.tbl .r{text-align:right}.tbl .nw{white-space:nowrap;width:1%}
+.res b{color:var(--text);font-weight:600;white-space:nowrap}.res .kind{display:inline-block;margin-bottom:3px}.res .sub,.sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+.kind{font-size:11.5px;font-weight:500;color:var(--muted);background:var(--gray-soft);border-radius:4px;padding:1px 6px;margin-right:6px}
+.diff{font-family:var(--mono);font-size:12px;color:var(--muted);max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.diff .old{color:var(--red)}.diff .new{color:var(--green)}
+.empty{padding:40px 20px;text-align:center;color:var(--muted)}
+.empty b{display:block;color:var(--text);font-weight:600;margin-bottom:2px}
+
+/* Badges */
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;line-height:20px;padding:0 8px;border-radius:999px;white-space:nowrap;background:var(--gray-soft);color:var(--gray)}
+.badge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.badge.plain:before{display:none}
+.t-red{background:var(--red-soft);color:var(--red)}.t-orange{background:var(--orange-soft);color:var(--orange)}
+.t-amber{background:var(--amber-soft);color:var(--amber)}.t-green{background:var(--green-soft);color:var(--green)}
+.t-blue{background:var(--blue-soft);color:var(--blue)}.t-gray{background:var(--gray-soft);color:var(--gray)}
+.risk{display:flex;align-items:center;gap:8px}.risk .n{font-weight:600;color:var(--text);min-width:22px}
+.cats{font-size:12px;color:var(--muted);margin-top:3px}
+code,.mono{font-family:var(--mono);font-size:12.5px}
+code{background:var(--gray-soft);color:var(--text-2);padding:1px 5px;border-radius:4px;word-break:break-all}
+.muted{color:var(--muted)}
+
+/* Detail */
+.hero{padding:20px 22px}
+.hero-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hero h1{font-size:19px;font-weight:650;letter-spacing:-.015em;margin:0}
+.hero .id{font-family:var(--mono);font-size:12px;color:var(--subtle)}
+.hero p.lead{margin:12px 0 0;color:var(--text-2);max-width:900px}
+.callout{margin-top:14px;padding:12px 14px;border-radius:8px;background:var(--accent-soft);border-left:3px solid var(--accent);color:var(--text-2)}
+.callout b{color:var(--text)}
+.facts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:1px solid var(--border)}
+@media(max-width:1000px){.facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.facts div{padding:12px 22px;border-right:1px solid var(--border)}.facts div:last-child{border-right:0}
+.facts dt{font-size:12px;color:var(--muted);margin:0}.facts dd{margin:3px 0 0;font-weight:500;color:var(--text);overflow-wrap:anywhere}
+.score{display:flex;align-items:baseline;gap:6px;margin-bottom:14px}.score .big{font-size:30px;font-weight:650;letter-spacing:-.02em}.score .of{color:var(--muted)}
+.bar{display:grid;grid-template-columns:150px 1fr 36px;align-items:center;gap:12px;padding:5px 0;font-size:13px}
+.bar .l{color:var(--text-2)}.bar .track{height:6px;background:var(--gray-soft);border-radius:99px;overflow:hidden}
+.bar .fill{height:100%;background:var(--accent);border-radius:99px}.bar .fill.neg{background:#17b26a}
+.bar .val{text-align:right;font-weight:600;color:var(--text)}
+.violations{margin:0;padding:0;list-style:none}.violations li{display:flex;gap:8px;padding:8px 0;border-top:1px solid var(--border);font-size:13px;color:var(--text-2)}
+.violations li:first-child{border-top:0}.violations li:before{content:"!";flex:none;width:18px;height:18px;border-radius:50%;background:var(--red-soft);color:var(--red);font-weight:700;font-size:12px;display:grid;place-items:center}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13px;margin-bottom:14px}.kv dt{color:var(--muted)}.kv dd{margin:0;color:var(--text)}
+.approver{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;font-size:13px}
+.approver .av{flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:600;font-size:12px;text-transform:uppercase}
+.checks{list-style:none;margin:0;padding:0}.checks li{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:13px;color:var(--text-2);border-top:1px solid var(--border)}
+.checks li:first-child{border-top:0}
+.ic{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center}.ic.ok{background:var(--green-soft);color:var(--green)}.ic.no{background:var(--red-soft);color:var(--red)}
+.pr-link{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:14px;font-family:var(--mono);font-size:12.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.section-label{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:16px 0 8px}
+
+.changes .chg{padding:14px 20px;border-bottom:1px solid var(--border)}.changes .chg:last-child{border-bottom:0}
+.chg .path{font-family:var(--mono);font-size:12.5px;color:var(--text);font-weight:600;margin-bottom:8px;overflow-wrap:anywhere}
+.cv{display:grid;grid-template-columns:44px 1fr;align-items:start;gap:8px;margin-top:4px;font-size:12px}
+.cv span{color:var(--muted);padding-top:2px}.cv code{display:block;padding:4px 8px;overflow-wrap:anywhere;word-break:normal}
+.cv.git code{background:var(--red-soft);color:var(--red)}.cv.live code{background:var(--green-soft);color:var(--green)}
+/* Forms */
+.form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+.form .full{grid-column:1/-1}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:500;color:var(--text-2)}
+input,select,textarea{font:inherit;font-size:13.5px;color:var(--text);background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;padding:8px 11px;outline:none;transition:border-color .12s,box-shadow .12s}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+textarea{width:100%;min-height:300px;font-family:var(--mono);font-size:12.5px;line-height:1.55;resize:vertical;background:var(--surface-2)}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{font:inherit;font-size:13.5px;font-weight:600;border-radius:8px;padding:8px 16px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff;transition:background .12s,border-color .12s}
+button:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+button.sec{background:var(--surface);color:var(--text-2);border-color:var(--border-strong)}button.sec:hover{background:var(--surface-2)}
+button.danger{background:var(--surface);color:var(--red);border-color:var(--border-strong)}button.danger:hover{background:var(--red-soft)}
+
+/* Timeline */
+.tl{list-style:none;margin:0;padding:4px 0 0}
+.tl li{position:relative;padding:0 0 18px 26px;font-size:13.5px;color:var(--text-2)}
+.tl li:before{content:"";position:absolute;left:5px;top:16px;bottom:-2px;width:2px;background:var(--border)}
+.tl li:last-child:before{display:none}
+.tl li:after{content:"";position:absolute;left:0;top:5px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--accent)}
+.tl time{display:block;font-size:12px;color:var(--muted);font-family:var(--mono)}
+
+.flash{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;margin-bottom:16px;font-size:13.5px;background:var(--green-soft);color:var(--green);border:1px solid transparent}
+.flash.err{background:var(--red-soft);color:var(--red)}
+.sim-out .card-body p{margin:0 0 10px}
+.token{display:flex;gap:8px}.token input{width:260px}
 </style>
 </head>
 <body>
-<header>
-  <h1>◉ <span>Beacon</span></h1>
+<header class="topbar"><div class="topbar-in">
+  <a class="brand" href="#/overview">
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#2563eb"/><circle cx="12" cy="12" r="3.2" fill="#fff"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.6"/></svg>
+    Beacon
+  </a>
   <nav id="nav"></nav>
-  <span class="badge-dry" id="mode"></span>
-</header>
+  <span class="env" id="mode"><span class="dot"></span>connecting…</span>
+</div></header>
 <main id="app"></main>
 <script>
 const PAGES=[["overview","Overview"],["drift","Live drift"],["incidents","Incidents"],["approvals","Approvals"],["remediations","Remediations"],["simulate","Simulate"],["audit","Audit log"]];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fmt=v=>v===null||v===undefined?'<span class="muted">unset</span>':typeof v==="object"?`<code>${esc(JSON.stringify(v))}</code>`:`<code>${esc(v)}</code>`;
-const time=t=>t?new Date(t).toLocaleTimeString():"";
-const sev=s=>`<span class="sev ${esc(s)}">${esc(s)}</span>`;
+const words=s=>String(s??"").replaceAll("_"," ");
+const cap=s=>{s=words(s).replace(/\bpr\b/g,"PR");return s.charAt(0).toUpperCase()+s.slice(1);};
+const jv=v=>v===null||v===undefined?"unset":typeof v==="object"?JSON.stringify(v):String(v);
+const fmt=v=>v===null||v===undefined?'<span class="muted">unset</span>':`<code>${esc(jv(v))}</code>`;
+const time=t=>t?new Date(t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"}):"";
+const SEV={critical:"t-red",high:"t-orange",medium:"t-amber",low:"t-green",informational:"t-gray"};
+const sev=s=>`<span class="badge ${SEV[s]||"t-gray"}">${esc(cap(s))}</span>`;
+function tone(s){s=String(s||"");
+  if(/fail|reject|broken|block|denied|expired/.test(s))return"t-red";
+  if(/verified|resolved|approved|merged|success|ok|closed/.test(s))return"t-green";
+  if(/pending|firing|active|awaiting/.test(s))return"t-amber";
+  if(/created|sync|open|progress|remediat/.test(s))return"t-blue";
+  return"t-gray";}
+const status=s=>`<span class="badge ${tone(s)}">${esc(cap(s))}</span>`;
+const DEC={block_and_pr:"t-red",require_approval:"t-amber",emergency_change_allowed:"t-blue",notify:"t-gray",auto_reconcile:"t-green"};
+const decision=d=>`<span class="badge plain ${DEC[d]||"t-gray"}">${esc(cap(d))}</span>`;
+const ICON_OK='<svg width="10" height="10" viewBox="0 0 12 12"><path d="M2.5 6.2l2.3 2.3 4.7-4.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_NO='<svg width="10" height="10" viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const card=(title,body,meta="",flush=false)=>`<div class="card"><div class="card-head"><h2>${title}</h2>${meta?`<span class="meta">${meta}</span>`:""}</div>${flush?body:`<div class="card-body">${body}</div>`}</div>`;
+const head=(title,sub)=>`<div class="page-head"><div><h1>${title}</h1>${sub?`<p>${sub}</p>`:""}</div></div>`;
+const empty=(t,s)=>`<div class="empty"><b>${t}</b>${s||""}</div>`;
+
 let token=localStorage.getItem("beaconToken")||"";
 async function api(path,opts={}){const h={"Content-Type":"application/json"};if(token)h.Authorization="Bearer "+token;
   const r=await fetch(path,{...opts,headers:h});const body=await r.json().catch(()=>({}));if(!r.ok)throw new Error(body.detail||r.status);return body;}
 function route(){const [page,id]=location.hash.replace(/^#\/?/,"").split("/");return {page:page||"overview",id};}
 function nav(){const {page}=route();$("#nav").innerHTML=PAGES.map(([k,l])=>`<a href="#/${k}" class="${page===k?"on":""}">${l}</a>`).join("");}
-let flash="";
+let flash="",flashErr=false;
+const flashBox=()=>flash?`<div class="flash ${flashErr?"err":""}">${esc(flash)}</div>`:"";
 async function render(){nav();const {page,id}=route();try{
   if(page==="drift"&&id)return await driftDetail(id);
   if(page==="incidents"&&id)return await incidentDetail(id);
   await ({overview,drift:driftList,incidents,approvals,remediations,simulate,audit}[page]||overview)();
-}catch(e){$("#app").innerHTML=`<div class="card">Could not load: ${esc(e.message)}</div>`;}}
+}catch(e){$("#app").innerHTML=card("Something went wrong",`<span class="muted">Could not load this page: ${esc(e.message)}</span>`);}}
 
-function driftTable(rows){if(!rows.length)return '<div class="empty">No drift. The cluster matches Git.</div>';
- return `<table><tr><th>Time</th><th>Resource</th><th>Change</th><th>Risk</th><th>Category</th><th>Owner</th><th>Incident</th><th>Decision</th><th>Status</th></tr>`+
- rows.map(e=>`<tr class="click" onclick="location.hash='#/drift/${e.event_id}'"><td>${time(e.timestamp)}</td>
- <td><b>${esc(e.resource_type)}/${esc(e.resource_name)}</b><br><span class="muted">${esc(e.cluster)} · ${esc(e.namespace)}</span></td>
- <td>${esc(e.drift_type.replaceAll("_"," "))}<br><span class="mono muted">${e.field&&!e.field.startsWith("(")?esc(e.field)+": "+esc(JSON.stringify(e.old_value))+" → "+esc(JSON.stringify(e.new_value)):esc(e.change_type)}</span></td>
- <td>${sev(e.severity)} <b>${e.risk_score}</b></td><td>${(e.risk_types||[]).map(r=>`<span class="pill">${esc(r)}</span>`).join(" ")}</td>
- <td>${esc(e.owner||"")}</td><td>${e.incident_id?`<a href="#/incidents/${e.incident_id}">${esc(e.related_alert)}</a>`:'<span class="muted">none</span>'}</td>
- <td>${esc(e.decision.replaceAll("_"," "))}</td><td><span class="pill">${esc(e.status.replaceAll("_"," "))}</span></td></tr>`).join("")+"</table>";}
+function changeLine(e){
+  if(e.field&&!e.field.startsWith("("))return `<div class="diff" title="${esc(e.field+": "+jv(e.old_value)+" → "+jv(e.new_value))}">${esc(e.field)}: <span class="old">${esc(jv(e.old_value))}</span> → <span class="new">${esc(jv(e.new_value))}</span></div>`;
+  return `<div class="diff">${esc(words(e.change_type))}</div>`;}
+function driftTable(rows){if(!rows.length)return empty("No drift","The cluster matches Git.");
+ return `<table class="tbl"><thead><tr><th>Resource</th><th>Change</th><th>Risk</th><th>Decision</th><th>Status</th><th class="r">Detected</th></tr></thead><tbody>`+
+ rows.map(e=>`<tr class="click" onclick="location.hash='#/drift/${e.event_id}'">
+ <td class="res"><span class="kind">${esc(e.resource_type)}</span><br><b>${esc(e.resource_name)}</b><div class="sub">${esc(e.namespace)} · ${esc(e.owner||"no owner")}</div></td>
+ <td><div style="color:var(--text);font-weight:500">${esc(cap(e.drift_type))}</div>${changeLine(e)}</td>
+ <td class="nw"><div class="risk">${sev(e.severity)}<span class="n">${e.risk_score}</span></div><div class="cats">${(e.risk_types||[]).map(esc).join(" · ")}</div></td>
+ <td class="nw">${decision(e.decision)}${e.incident_id?`<div class="sub"><a href="#/incidents/${e.incident_id}" onclick="event.stopPropagation()">${esc(e.related_alert)}</a></div>`:""}</td>
+ <td class="nw">${status(e.status)}</td><td class="r nw muted">${time(e.timestamp)}</td></tr>`).join("")+"</tbody></table>";}
 
 async function overview(){const [o,ev]=await Promise.all([api("/api/v1/overview"),api("/api/v1/drift-events?limit=8")]);
- const t=[["Clusters",o.clusters],["Services",o.services],["Active drift",o.active_drift],["Critical security",o.critical_security_drift],
- ["Active incidents",o.active_incidents],["Pending approvals",o.pending_approvals],["Policy compliance",o.policy_compliance_score+"%"],
- ["Remediations",o.recent_remediations],["Detection p50",o.detection_latency_p50_seconds==null?"–":o.detection_latency_p50_seconds.toFixed(2)+"s"],
- ["Remediation success",o.remediation_success_rate==null?"–":Math.round(o.remediation_success_rate*100)+"%"]];
- $("#app").innerHTML=`<div class="tiles">${t.map(([k,v])=>`<div class="tile"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join("")}</div>
- <div class="card"><h2>Latest drift</h2>${driftTable(ev)}</div>`;}
+ const n=v=>v??0;
+ const t=[["Active drift",n(o.active_drift),n(o.active_drift)?"warn":"","changes that differ from Git"],
+  ["Critical security",n(o.critical_security_drift),n(o.critical_security_drift)?"bad":"","need a fix through Git"],
+  ["Active incidents",n(o.active_incidents),n(o.active_incidents)?"bad":"","from Alertmanager"],
+  ["Pending approvals",n(o.pending_approvals),n(o.pending_approvals)?"warn":"","waiting on a human"],
+  ["Policy compliance",o.policy_compliance_score+"%",o.policy_compliance_score>=90?"good":o.policy_compliance_score>=70?"warn":"bad","of watched objects"],
+  ["Detection p50",o.detection_latency_p50_seconds==null?"–":o.detection_latency_p50_seconds.toFixed(2)+"s","","change to alert"],
+  ["Remediations",n(o.recent_remediations),"","pull requests opened"],
+  ["Remediation success",o.remediation_success_rate==null?"–":Math.round(o.remediation_success_rate*100)+"%","","verified after sync"],
+  ["Services",n(o.services),"","in the catalog"],
+  ["Clusters",n(o.clusters),"","watched"]];
+ $("#app").innerHTML=head("Overview","Live changes compared with Git, scored for risk and linked to incidents.")+
+ `<div class="kpis">${t.map(([k,v,c,h])=>`<div class="kpi"><div class="k">${k}</div><div class="v ${c}">${esc(v)}</div><div class="h">${h}</div></div>`).join("")}</div>`+
+ card("Latest drift",driftTable(ev),`<a href="#/drift">View all</a>`,true);}
 
-async function driftList(){const ev=await api("/api/v1/drift-events?limit=200");$("#app").innerHTML=`<div class="card"><h2>Live drift feed</h2>${driftTable(ev)}</div>`;}
+async function driftList(){const ev=await api("/api/v1/drift-events?limit=200");
+ $("#app").innerHTML=head("Live drift","Every live change that differs from Git, newest first.")+card("Drift feed",driftTable(ev),`${ev.length} event${ev.length===1?"":"s"}`,true);}
 
 async function driftDetail(id){const e=await api("/api/v1/drift-events/"+id);const b=e.risk_breakdown;const a=e.approval;const r=e.remediation;
- const bars=Object.entries(b).filter(([,v])=>v).map(([k,v])=>`<div class="bar"><span>${k.replaceAll("_"," ")}</span><i style="width:${Math.abs(v)*3}px;${k==="reversibility"||v<0?"background:var(--low)":""}"></i><b>${k==="reversibility"?"−":""}${v}</b></div>`).join("");
+ const bars=Object.entries(b).filter(([,v])=>v).map(([k,v])=>{const neg=k==="reversibility"||v<0;const w=Math.min(100,Math.abs(v)/40*100);
+  return `<div class="bar"><span class="l">${esc(cap(k))}</span><span class="track"><span class="fill ${neg?"neg":""}" style="width:${w}%;display:block"></span></span><span class="val">${neg?"−":""}${Math.abs(v)}</span></div>`;}).join("");
  const pending=a&&a.status==="pending";
- $("#app").innerHTML=`${flash?`<div class="flash">${esc(flash)}</div>`:""}
- <div class="card"><h2>${sev(e.severity)} ${esc(e.resource_type)}/${esc(e.resource_name)} <span class="muted">· ${esc(e.drift_type.replaceAll("_"," "))} · ${esc(e.event_id)}</span></h2>
- <p>${esc(e.explanation)}</p><p><b>Recommended:</b> ${esc(e.recommended_action)}</p>
- <div class="row"><span class="pill">source: ${esc(e.source)}${e.actor?" ("+esc(e.actor)+")":""}</span><span class="pill">classification: ${esc(e.classification)}</span>
- <span class="pill">decision: ${esc(e.decision)}</span><span class="pill">status: ${esc(e.status)}</span><span class="pill">git: ${esc(e.git_commit||"?")}</span>
- ${e.detection_latency_seconds!=null?`<span class="pill">detected in ${e.detection_latency_seconds.toFixed(2)}s</span>`:""}</div></div>
- <div class="grid2"><div class="card"><h2>Field changes</h2><table><tr><th>Field</th><th>Git</th><th>Live</th></tr>
- ${e.changes.map(c=>`<tr><td class="mono">${esc(c.path)}</td><td>${fmt(c.old_value)}</td><td>${fmt(c.new_value)}</td></tr>`).join("")}</table>
- ${e.policy_violations.length?`<h2 style="margin-top:16px">Policy violations</h2>`+e.policy_violations.map(v=>`<div class="mono">• ${esc(v)}</div>`).join(""):""}</div>
- <div class="card"><h2>Risk score ${e.risk_score}/100</h2>${bars}</div></div>
- <div class="grid2"><div class="card"><h2>Approval</h2>${a?`<p>Status <b>${esc(a.status)}</b> · needs ${a.required_approvals} approver(s) (${esc(a.required_roles.join(", "))}) · expires ${time(a.expires_at)}</p>
- ${a.approvers.map(x=>`<div>✓ ${esc(x.approver)} ${x.role?"("+esc(x.role)+")":""} ${x.comment?"– "+esc(x.comment):""}</div>`).join("")}
- ${pending?`<div class="row"><input id="who" placeholder="your name" value="${esc(localStorage.getItem("beaconUser")||"")}"><select id="role"><option>service-owner</option><option>sre</option><option>security</option></select>
- <select id="res"><option value="">default resolution</option><option value="codify">codify live change in Git</option><option value="revert">revert to Git</option></select></div>
- <div class="row"><input id="cmt" placeholder="comment" style="flex:1"></div><div class="row"><button onclick="decideApr('${a.approval_id}','approve')">Approve</button><button class="danger" onclick="decideApr('${a.approval_id}','reject')">Reject</button></div>`:""}`:'<span class="muted">No approval needed.</span>'}</div>
- <div class="card"><h2>Remediation</h2>${r?`<p>${esc(r.mode)} · <b>${esc(r.status)}</b></p><p>${r.pr_url?`<a href="${esc(r.pr_url)}" target="_blank" rel="noopener">${esc(r.pr_url)}</a>`:""}</p>
- ${r.verification?`<p>Verification: ${Object.entries(r.verification.checks).map(([k,v])=>`${v?"✅":"❌"} ${esc(k)}`).join(" · ")}</p>`:""}
- <div class="row">${r.status==="created"?`<button class="sec" onclick="post('/api/v1/remediations/${e.event_id}/merged')">Mark PR merged</button>`:""}
- <button class="sec" onclick="post('/api/v1/drift-events/${e.event_id}/verify')">Verify now</button></div>`:'<span class="muted">No remediation yet.</span>'}</div></div>
- <div class="card"><h2>Audit trail</h2><table>${e.audit.map(x=>`<tr><td>${time(x.at)}</td><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td class="mono muted">${esc(JSON.stringify(x.details)).slice(0,160)}</td></tr>`).join("")}</table></div>`;}
+ const facts=[["Source",`${words(e.source)}${e.actor?" ("+e.actor+")":""}`],["Classification",cap(e.classification)],["Decision",cap(e.decision)],
+  ["Owner",e.owner||"none"],["Git commit",e.git_commit?e.git_commit.slice(0,7):"–"],["Detected in",e.detection_latency_seconds!=null?e.detection_latency_seconds.toFixed(2)+"s":"–"]];
+ const approvalBody=a?`<dl class="kv"><dt>Status</dt><dd>${status(a.status)}</dd><dt>Requires</dt><dd>${a.required_approvals} approver${a.required_approvals>1?"s":""} · ${esc(a.required_roles.join(", "))}</dd><dt>Expires</dt><dd>${time(a.expires_at)}</dd></dl>
+ ${a.approvers.map(x=>`<div class="approver"><span class="av">${esc((x.approver||"?").slice(0,1))}</span><div><b>${esc(x.approver)}</b> <span class="muted">${x.role?esc(x.role):""}</span>${x.comment?`<div class="muted">${esc(x.comment)}</div>`:""}</div></div>`).join("")}
+ ${pending?`<div class="form">
+   <label class="f">Your name<input id="who" placeholder="e.g. sre-oncall" value="${esc(localStorage.getItem("beaconUser")||"")}"></label>
+   <label class="f">Role<select id="role"><option>service-owner</option><option>sre</option><option>security</option></select></label>
+   <label class="f full">Resolution<select id="res"><option value="">Default for this change</option><option value="codify">Codify: keep the live change and write it to Git</option><option value="revert">Revert: restore what Git says</option></select></label>
+   <label class="f full">Comment<input id="cmt" placeholder="Why is this safe?"></label>
+   <div class="actions full"><button onclick="decideApr('${a.approval_id}','approve')">Approve</button><button class="danger" onclick="decideApr('${a.approval_id}','reject')">Reject</button></div>
+ </div>`:""}`:'<span class="muted">This change does not need an approval.</span>';
+ const remBody=r?`<dl class="kv"><dt>Mode</dt><dd>${esc(cap(r.mode))}</dd><dt>Status</dt><dd>${status(r.status)}</dd></dl>
+ ${r.pr_url?`<a class="pr-link" href="${esc(r.pr_url)}" target="_blank" rel="noopener">${esc(r.pr_url.replace(/^https?:\/\//,""))}</a>`:""}
+ ${r.verification?`<div class="section-label">Verification</div><ul class="checks">${Object.entries(r.verification.checks).map(([k,v])=>`<li><span class="ic ${v?"ok":"no"}">${v?ICON_OK:ICON_NO}</span>${esc(cap(k))}</li>`).join("")}</ul>`:""}
+ <div class="actions" style="margin-top:14px">${r.status==="created"?`<button class="sec" onclick="post('/api/v1/remediations/${e.event_id}/merged')">Mark PR merged</button>`:""}
+ <button class="sec" onclick="post('/api/v1/drift-events/${e.event_id}/verify')">Verify now</button></div>`:'<span class="muted">No remediation yet.</span>';
+ $("#app").innerHTML=`<div class="crumbs"><a href="#/drift">Live drift</a><span>/</span>${esc(e.event_id)}</div>${flashBox()}
+ <div class="card"><div class="hero"><div class="hero-top">${sev(e.severity)}${status(e.status)}<span class="id">${esc(e.event_id)}</span></div>
+  <h1 style="margin-top:10px">${esc(e.resource_type)}/${esc(e.resource_name)} <span class="muted" style="font-weight:500">· ${esc(words(e.drift_type))}</span></h1>
+  <p class="lead">${esc(e.explanation)}</p><div class="callout"><b>Recommended:</b> ${esc(e.recommended_action)}</div></div>
+  <dl class="facts">${facts.map(([k,v])=>`<div><dt>${k}</dt><dd title="${esc(v)}">${esc(v)}</dd></div>`).join("")}</dl></div>
+ <div class="grid2">${card("Field changes",`<div class="changes">${e.changes.map(c=>`<div class="chg"><div class="path">${esc(c.path)}</div>
+  <div class="cv git"><span>Git</span><code>${esc(jv(c.old_value))}</code></div><div class="cv live"><span>Live</span><code>${esc(jv(c.new_value))}</code></div></div>`).join("")}</div>
+  ${e.policy_violations.length?`<div class="card-body" style="border-top:1px solid var(--border)"><div class="section-label" style="margin-top:0">Policy violations</div><ul class="violations">${e.policy_violations.map(v=>`<li>${esc(v)}</li>`).join("")}</ul></div>`:""}`,"",true)}
+ ${card("Risk score",`<div class="score"><span class="big">${e.risk_score}</span><span class="of">/ 100</span>${sev(e.severity)}</div>${bars}`)}</div>
+ <div class="grid2">${card("Approval",approvalBody)}${card("Remediation",remBody)}</div>
+ ${card("Audit trail",`<table class="tbl fixed"><colgroup><col style="width:140px"><col style="width:140px"><col style="width:200px"><col></colgroup><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Details</th></tr></thead><tbody>${e.audit.map(x=>`<tr><td class="nw muted">${time(x.at)}</td><td class="nw">${esc(x.actor)}</td><td class="nw">${esc(words(x.action))}</td><td class="fill"><div class="diff">${esc(JSON.stringify(x.details))}</div></td></tr>`).join("")}</tbody></table>`,"",true)}`;}
 
-async function decideApr(id,what){const who=$("#who").value.trim();if(!who){alertBox("Enter your name first");return;}localStorage.setItem("beaconUser",who);
+async function decideApr(id,what){const who=$("#who").value.trim();if(!who){alertBox("Enter your name first.",true);return;}localStorage.setItem("beaconUser",who);
  const body={approver:who,comment:$("#cmt").value||null};if(what==="approve"){body.role=$("#role").value;body.resolution=$("#res").value||null;}
- try{await api(`/api/v1/approvals/${id}/${what}`,{method:"POST",body:JSON.stringify(body)});flash=what==="approve"?"Approval recorded.":"Rejected.";}catch(e){flash="Failed: "+e.message;}render();}
-async function post(path){try{await api(path,{method:"POST"});flash="Done.";}catch(e){flash="Failed: "+e.message;}render();}
-function alertBox(m){flash=m;render();}
+ try{await api(`/api/v1/approvals/${id}/${what}`,{method:"POST",body:JSON.stringify(body)});flash=what==="approve"?"Approval recorded.":"Change rejected.";flashErr=false;}catch(e){flash="Failed: "+e.message;flashErr=true;}render();}
+async function post(path){try{await api(path,{method:"POST"});flash="Done.";flashErr=false;}catch(e){flash="Failed: "+e.message;flashErr=true;}render();}
+function alertBox(m,err){flash=m;flashErr=!!err;render();}
 
-async function incidents(){const inc=await api("/api/v1/incidents");$("#app").innerHTML=`<div class="card"><h2>Incidents</h2>${inc.length?`<table><tr><th>Started</th><th>Alert</th><th>Service</th><th>Severity</th><th>Status</th><th>Drift</th></tr>
- ${inc.map(i=>`<tr class="click" onclick="location.hash='#/incidents/${i.incident_id}'"><td>${time(i.started_at)}</td><td>${esc(i.alert)}</td><td>${esc(i.service)}</td><td>${esc(i.severity)}</td><td><span class="pill">${esc(i.status)}</span></td><td>${i.related_drift_events.length}</td></tr>`).join("")}</table>`:'<div class="empty">No incidents.</div>'}</div>`;}
+async function incidents(){const inc=await api("/api/v1/incidents");
+ $("#app").innerHTML=head("Incidents","Alerts from Alertmanager, linked to the changes made while they were firing.")+card("Incidents",inc.length?`<table class="tbl"><thead><tr><th>Alert</th><th>Service</th><th>Severity</th><th>Status</th><th>Linked drift</th><th class="r">Started</th></tr></thead><tbody>
+ ${inc.map(i=>`<tr class="click" onclick="location.hash='#/incidents/${i.incident_id}'"><td><b style="color:var(--text)">${esc(i.alert)}</b></td><td>${esc(i.service)}</td><td>${sev(i.severity)}</td><td>${status(i.status)}</td><td>${i.related_drift_events.length}</td><td class="r nw muted">${time(i.started_at)}</td></tr>`).join("")}</tbody></table>`:empty("No incidents","No alerts have fired."),"",true);}
 
-async function incidentDetail(id){const i=await api("/api/v1/incidents/"+id);$("#app").innerHTML=`<div class="card"><h2>${esc(i.alert)} <span class="muted">· ${esc(i.service)} · ${esc(i.status)}</span></h2>
- <div class="timeline">${i.timeline.map(t=>`<div><span class="mono muted">${time(t.at)}</span> ${esc(t.text)} ${t.ref?`<a href="#/drift/${t.ref}">${esc(t.ref)}</a>`:""}</div>`).join("")}</div></div>
- <div class="card"><h2>Related drift</h2>${driftTable(i.drift)}</div>`;}
+async function incidentDetail(id){const i=await api("/api/v1/incidents/"+id);
+ $("#app").innerHTML=`<div class="crumbs"><a href="#/incidents">Incidents</a><span>/</span>${esc(i.incident_id)}</div>
+ <div class="card"><div class="hero"><div class="hero-top">${sev(i.severity)}${status(i.status)}<span class="id">${esc(i.incident_id)}</span></div>
+ <h1 style="margin-top:10px">${esc(i.alert)} <span class="muted" style="font-weight:500">· ${esc(i.service)}</span></h1></div></div>
+ ${card("Timeline",`<ul class="tl">${i.timeline.map(t=>`<li><time>${time(t.at)}</time>${esc(t.text)} ${t.ref?`<a href="#/drift/${t.ref}">${esc(t.ref)}</a>`:""}</li>`).join("")}</ul>`)}
+ ${card("Linked drift",driftTable(i.drift),"",true)}`;}
 
-async function approvals(){const a=await api("/api/v1/approvals");$("#app").innerHTML=`<div class="card"><h2>Approval queue</h2>${a.length?`<table><tr><th>Requested</th><th>Drift event</th><th>Needs</th><th>Roles</th><th>Approvals</th><th>Status</th><th>Expires</th></tr>
- ${a.map(x=>`<tr class="click" onclick="location.hash='#/drift/${x.drift_event_id}'"><td>${time(x.requested_at)}</td><td class="mono">${esc(x.drift_event_id)}</td><td>${x.required_approvals}</td><td>${esc(x.required_roles.join(", "))}</td><td>${x.approvers.length}</td><td><span class="pill">${esc(x.status)}</span></td><td>${time(x.expires_at)}</td></tr>`).join("")}</table>`:'<div class="empty">Nothing waiting.</div>'}</div>`;}
+async function approvals(){const a=await api("/api/v1/approvals");
+ $("#app").innerHTML=head("Approvals","Changes waiting for a human decision before Beacon opens or merges a fix.")+card("Approval queue",a.length?`<table class="tbl"><thead><tr><th>Drift event</th><th>Required roles</th><th>Approvals</th><th>Status</th><th>Requested</th><th class="r">Expires</th></tr></thead><tbody>
+ ${a.map(x=>`<tr class="click" onclick="location.hash='#/drift/${x.drift_event_id}'"><td class="mono">${esc(x.drift_event_id)}</td><td>${esc(x.required_roles.join(", "))}</td><td>${x.approvers.length} of ${x.required_approvals}</td><td>${status(x.status)}</td><td class="nw muted">${time(x.requested_at)}</td><td class="r nw muted">${time(x.expires_at)}</td></tr>`).join("")}</tbody></table>`:empty("Nothing waiting","No approvals are pending."),"",true);}
 
-async function remediations(){const r=await api("/api/v1/remediations");$("#app").innerHTML=`<div class="card"><h2>Remediation history</h2>${r.length?`<table><tr><th>Created</th><th>Drift event</th><th>Mode</th><th>Status</th><th>PR</th><th>Verified</th></tr>
- ${r.map(x=>`<tr class="click" onclick="location.hash='#/drift/${x.drift_event_id}'"><td>${time(x.created_at)}</td><td class="mono">${esc(x.drift_event_id)}</td><td>${esc(x.mode)}</td><td><span class="pill">${esc(x.status)}</span></td><td>${x.pr_url?`<a href="${esc(x.pr_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">open</a>`:""}</td><td>${x.verification?(x.verification.ok?"✅":"❌"):""}</td></tr>`).join("")}</table>`:'<div class="empty">No remediations yet.</div>'}</div>`;}
+async function remediations(){const r=await api("/api/v1/remediations");
+ $("#app").innerHTML=head("Remediations","Fixes Beacon proposed as pull requests, and whether they verified after Argo CD synced.")+card("History",r.length?`<table class="tbl"><thead><tr><th>Drift event</th><th>Mode</th><th>Status</th><th>Pull request</th><th>Verified</th><th class="r">Created</th></tr></thead><tbody>
+ ${r.map(x=>`<tr class="click" onclick="location.hash='#/drift/${x.drift_event_id}'"><td class="mono">${esc(x.drift_event_id)}</td><td>${esc(cap(x.mode))}</td><td>${status(x.status)}</td><td>${x.pr_url?`<a href="${esc(x.pr_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Open</a>`:'<span class="muted">–</span>'}</td><td>${x.verification?`<span class="ic ${x.verification.ok?"ok":"no"}">${x.verification.ok?ICON_OK:ICON_NO}</span>`:'<span class="muted">–</span>'}</td><td class="r nw muted">${time(x.created_at)}</td></tr>`).join("")}</tbody></table>`:empty("No remediations yet","Approve a drift event to open a pull request."),"",true);}
 
 const SAMPLE=`apiVersion: apps/v1
 kind: Deployment
@@ -146,19 +315,21 @@ spec:
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {cpu: 250m, memory: 128Mi}`;
-async function simulate(){$("#app").innerHTML=`<div class="card"><h2>Simulate a change</h2><p class="muted">Paste a proposed manifest. Beacon compares it with Git and policy. Nothing is applied.</p>
- <textarea id="man">${esc(localStorage.getItem("beaconSim")||SAMPLE)}</textarea><div class="row"><button onclick="runSim()">Simulate</button></div></div><div id="simout"></div>`;}
+async function simulate(){$("#app").innerHTML=head("Simulate a change","Paste a manifest. Beacon compares it with Git and policy. Nothing is applied to the cluster.")+
+ card("Proposed manifest",`<textarea id="man" spellcheck="false">${esc(localStorage.getItem("beaconSim")||SAMPLE)}</textarea><div class="actions" style="margin-top:14px"><button onclick="runSim()">Simulate</button></div>`)+`<div id="simout" class="sim-out"></div>`;}
 async function runSim(){const m=$("#man").value;localStorage.setItem("beaconSim",m);try{const res=await api("/api/v1/simulate",{method:"POST",body:JSON.stringify({manifest:m})});
- $("#simout").innerHTML=res.map(r=>`<div class="card"><h2>${esc(r.resource)} ${r.in_git?"":'<span class="pill">not in Git</span>'}</h2>${r.findings.length?r.findings.map(f=>`<p>${sev(f.severity)} <b>${f.risk_score}</b> · ${esc(f.drift_type.replaceAll("_"," "))} · merge gate: <b>${esc(f.merge_gate)}</b></p>
- <p>${esc(f.explanation)}</p><p><b>Recommendation:</b> ${esc(f.recommended_action)}</p>${f.policy_violations.map(v=>`<div class="mono">• ${esc(v)}</div>`).join("")}`).join("<hr>"):'<p>No meaningful difference from Git.</p>'}</div>`).join("");}
- catch(e){$("#simout").innerHTML=`<div class="card">Failed: ${esc(e.message)}</div>`;}}
+ $("#simout").innerHTML=res.map(r=>card(`${esc(r.resource)} ${r.in_git?"":'<span class="badge t-gray plain">Not in Git</span>'}`,r.findings.length?r.findings.map(f=>`<div class="risk" style="margin-bottom:10px">${sev(f.severity)}<span class="n">${f.risk_score}</span><span class="muted">${esc(cap(f.drift_type))}</span><span class="muted">·</span><span>Merge gate</span>${status(f.merge_gate)}</div>
+ <p style="margin:0 0 10px;color:var(--text-2)">${esc(f.explanation)}</p><div class="callout" style="margin:0 0 12px"><b>Recommendation:</b> ${esc(f.recommended_action)}</div>${f.policy_violations.length?`<ul class="violations">${f.policy_violations.map(v=>`<li>${esc(v)}</li>`).join("")}</ul>`:""}`).join('<hr style="border:0;border-top:1px solid var(--border);margin:16px 0">'):'<span class="muted">No meaningful difference from Git.</span>')).join("");}
+ catch(e){$("#simout").innerHTML=card("Simulation failed",`<span class="muted">${esc(e.message)}</span>`);}}
 
-async function audit(){const a=await api("/api/v1/audit-events?limit=300");$("#app").innerHTML=`<div class="card"><h2>Audit log ${a.chain_valid?'<span class="pill">hash chain valid ✅</span>':'<span class="sev critical">hash chain BROKEN at '+a.first_invalid_seq+'</span>'}</h2>
- <div class="row"><input id="tok" type="password" placeholder="API token (for approvals, if set)" value="${esc(token)}"><button class="sec" onclick="token=$('#tok').value;localStorage.setItem('beaconToken',token)">Save token</button></div>
- <table><tr><th>#</th><th>Time</th><th>Actor</th><th>Action</th><th>Subject</th><th>Details</th><th>Hash</th></tr>${a.events.map(x=>`<tr><td>${x.seq}</td><td>${time(x.at)}</td><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td class="mono">${esc(x.subject)}</td><td class="mono muted">${esc(JSON.stringify(x.details)).slice(0,120)}</td><td class="mono muted">${esc(x.hash.slice(0,10))}</td></tr>`).join("")}</table></div>`;}
+async function audit(){const a=await api("/api/v1/audit-events?limit=300");
+ const chain=a.chain_valid?'<span class="badge t-green">Hash chain valid</span>':`<span class="badge t-red">Hash chain broken at #${esc(a.first_invalid_seq)}</span>`;
+ $("#app").innerHTML=`<div class="page-head"><div><h1>Audit log</h1><p>Append-only and hash-chained: editing any past entry breaks the chain.</p></div>
+ <div class="token"><input id="tok" type="password" placeholder="API token (if approvals need one)" value="${esc(token)}"><button class="sec" onclick="token=$('#tok').value;localStorage.setItem('beaconToken',token);alertBox('Token saved.')">Save</button></div></div>${flashBox()}`+
+ card("Events",`<table class="tbl fixed"><colgroup><col style="width:56px"><col style="width:140px"><col style="width:130px"><col style="width:180px"><col style="width:150px"><col><col style="width:120px"></colgroup><thead><tr><th>#</th><th>Time</th><th>Actor</th><th>Action</th><th>Subject</th><th>Details</th><th class="r">Hash</th></tr></thead><tbody>${a.events.map(x=>`<tr><td class="muted">${x.seq}</td><td class="nw muted">${time(x.at)}</td><td class="nw">${esc(x.actor)}</td><td class="nw">${esc(words(x.action))}</td><td class="mono nw">${esc(x.subject)}</td><td class="fill"><div class="diff">${esc(JSON.stringify(x.details))}</div></td><td class="r mono muted">${esc(x.hash.slice(0,10))}</td></tr>`).join("")}</tbody></table>`,chain,true);}
 
 window.addEventListener("hashchange",()=>{flash="";render();});
-api("/api/v1/health").then(h=>{$("#mode").textContent=`${h.cluster} · ${h.dry_run?"dry-run":"live"} · Git ${String(h.desired_state.commit||"?").slice(0,7)}`;}).catch(()=>{});
+api("/api/v1/health").then(h=>{const live=!h.dry_run;$("#mode").innerHTML=`<span class="dot ${live?"live":"dry"}"></span>${esc(h.cluster)}<span class="sep">·</span>${live?"Live":"Dry run"}${h.desired_state.commit?`<span class="sep">·</span><span class="mono">${esc(String(h.desired_state.commit).slice(0,7))}</span>`:""}`;}).catch(()=>{$("#mode").innerHTML='<span class="dot"></span>offline';});
 render();
 setInterval(()=>{const {page}=route();if(!window.__beaconPause&&!["simulate"].includes(page)&&!document.activeElement.matches("input,select,textarea"))render();},4000);
 </script>
